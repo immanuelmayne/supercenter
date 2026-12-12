@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SuperCenter</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💬</text></svg>">
+<style>
+:root,[data-theme=midnight]{--bg:#0f1020;--panel:#17182e;--panel2:#1f2140;--text:#eceefe;--muted:#9aa0c8;--accent:#7c5cff;--accent2:#22d3ee;--bot:#262949;--border:#2b2e55}
+[data-theme=light]{--bg:#f4f5fb;--panel:#fff;--panel2:#eef0f8;--text:#1c1d33;--muted:#6b6f8f;--accent:#6a4dff;--accent2:#0ea5b7;--bot:#eceefa;--border:#dfe2f0}
+[data-theme=ocean]{--bg:#06172a;--panel:#0b2340;--panel2:#10305a;--text:#e6f4ff;--muted:#8fb3d1;--accent:#0ea5e9;--accent2:#34d399;--bot:#133a66;--border:#1b4572}
+[data-theme=sunset]{--bg:#1f0f1a;--panel:#2b1424;--panel2:#3a1a30;--text:#ffeef4;--muted:#d9a3b8;--accent:#ff6b6b;--accent2:#ffb347;--bot:#45203a;--border:#4d2340}
+[data-theme=forest]{--bg:#0d1a12;--panel:#13251a;--panel2:#1a3324;--text:#e8f8ec;--muted:#9cc5a8;--accent:#22c55e;--accent2:#facc15;--bot:#1f3d2b;--border:#24432f}
+*{box-sizing:border-box;margin:0;padding:0}
+*{scrollbar-width:thin;scrollbar-color:var(--accent) transparent}
+::-webkit-scrollbar{width:4px;height:4px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--accent);border-radius:4px}
+html,body{height:100%}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:15px;overflow:hidden}
+body.little{font-size:18px}
+button{font:inherit;cursor:pointer;border:none;color:inherit;background:none}
+input,select{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;outline:none;width:100%}
+input:focus,select:focus{border-color:var(--accent)}
+.btn{background:var(--accent);color:#fff;padding:10px 16px;border-radius:12px;font-weight:600}
+.btn:hover{filter:brightness(1.1)}
+.btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--border)}
+.btn.danger{background:#e5484d}
+.btn.small{padding:6px 10px;font-size:.85em;border-radius:9px}
+.badge{display:inline-block;font-size:.7em;font-weight:700;padding:2px 7px;border-radius:20px;background:var(--panel2);color:var(--muted);vertical-align:middle}
+.badge.pro{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#fff}
+.badge.kid{background:#16a34a;color:#fff}
+.av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:22px;flex:none}
+.muted{color:var(--muted)}
+
+/* layout */
+.app{display:flex;height:100vh;height:100dvh}
+.side{width:320px;flex:none;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column}
+.me{display:flex;align-items:center;gap:10px;padding:14px;border-bottom:1px solid var(--border)}
+.me .who{flex:1;min-width:0}
+.me .who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logo{font-weight:800;letter-spacing:.5px;padding:14px 14px 4px;font-size:1.2em}
+.logo span{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.list{flex:1;overflow-y:auto;padding:6px}
+.sec{font-size:.72em;text-transform:uppercase;letter-spacing:1px;color:var(--muted);padding:10px 10px 4px}
+.item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;width:100%;text-align:left}
+.item:hover{background:var(--panel2)}
+.item.on{background:var(--panel2);outline:1px solid var(--border)}
+.item .t{flex:1;min-width:0}
+.item .t b{display:block}
+.item .t small{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item.locked{opacity:.55}
+.foot{display:flex;gap:6px;padding:10px;border-top:1px solid var(--border);flex-wrap:wrap}
+.foot .btn{flex:1;white-space:nowrap}
+
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.head{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);background:var(--panel)}
+.head .t{flex:1;min-width:0}
+.head small{color:var(--muted)}
+.back{display:none;font-size:22px;padding:0 6px}
+.timer{font-size:.8em;background:var(--panel2);padding:4px 10px;border-radius:20px;color:var(--muted)}
+.msgs{flex:1;overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:8px}
+.row{display:flex;gap:8px;align-items:flex-end;max-width:78%}
+.row.me{align-self:flex-end;flex-direction:row-reverse}
+.bub{padding:9px 13px;border-radius:18px;background:var(--bot);white-space:pre-wrap;word-wrap:break-word;line-height:1.4}
+.row.me .bub{background:var(--accent);color:#fff;border-bottom-right-radius:6px}
+.row:not(.me) .bub{border-bottom-left-radius:6px}
+.row .av{width:30px;height:30px;font-size:16px}
+.from{font-size:.72em;color:var(--muted);margin:0 0 2px 4px}
+.sys{align-self:center;max-width:90%;text-align:center;font-size:.85em;background:var(--panel2);border:1px dashed var(--border);padding:8px 12px;border-radius:12px;color:var(--muted)}
+.dots span{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:var(--muted);animation:b 1s infinite}
+.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}
+@keyframes b{0%,60%,100%{transform:none;opacity:.5}30%{transform:translateY(-5px);opacity:1}}
+.chips{display:flex;gap:6px;padding:8px 16px 0;overflow-x:auto;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:6px 12px;border-radius:20px;border:1px solid var(--border);background:var(--panel);font-size:.85em}
+.chip:hover{border-color:var(--accent)}
+.compose{display:flex;gap:8px;padding:12px 16px 16px}
+.compose input{border-radius:24px;padding:12px 18px}
+.compose .btn{border-radius:24px;padding:0 20px}
+.empty{flex:1;display:grid;place-items:center;text-align:center;padding:30px;color:var(--muted)}
+
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;place-items:center;z-index:50;padding:16px}
+.modal.open{display:grid}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:20px;padding:22px;width:100%;max-width:520px;max-height:90vh;overflow-y:auto;position:relative}
+.card h2{margin-bottom:6px}
+.card .x{position:absolute;right:14px;top:12px;font-size:22px;color:var(--muted)}
+.field{margin:12px 0}
+.field label{display:block;font-size:.85em;color:var(--muted);margin-bottom:5px}
+.emojis{display:flex;flex-wrap:wrap;gap:6px}
+.emojis button{width:42px;height:42px;border-radius:12px;background:var(--panel2);font-size:22px;border:2px solid transparent}
+.emojis button.on{border-color:var(--accent)}
+.plans{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.plan{border:2px solid var(--border);border-radius:16px;padding:14px;text-align:left;background:var(--panel2)}
+.plan.on{border-color:var(--accent)}
+.plan h3{display:flex;justify-content:space-between;align-items:center}
+.plan .price{font-size:1.4em;font-weight:800;margin:4px 0}
+.plan ul{list-style:none;font-size:.85em;color:var(--muted)}
+.plan li{margin:4px 0}
+.plan li::before{content:"✓ ";color:var(--accent2);font-weight:700}
+.note{font-size:.78em;color:var(--muted);margin-top:8px}
+.kid{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--border);border-radius:14px;margin:8px 0;background:var(--panel2)}
+.kid .t{flex:1;min-width:0}
+.bar{height:6px;background:var(--border);border-radius:6px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--accent2)}
+.tog{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)}
+.switch{width:44px;height:24px;border-radius:12px;background:var(--border);position:relative;flex:none}
+.switch::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:3px;left:3px;transition:.2s}
+.switch.on{background:var(--accent)}.switch.on::after{left:23px}
+.agebox{display:flex;align-items:center;gap:12px}
+.agebox input[type=range]{padding:0;border:none;background:none;accent-color:var(--accent)}
+.agebox .num{font-size:1.6em;font-weight:800;min-width:44px;text-align:center}
+.themes{display:flex;gap:8px;flex-wrap:wrap}
+.themes button{padding:8px 12px;border-radius:12px;border:2px solid var(--border);background:var(--panel2)}
+.themes button.on{border-color:var(--accent)}
+.err{color:#ff6b6b;font-size:.85em;margin-top:6px;min-height:1em}
+.lock{position:fixed;inset:0;background:var(--bg);z-index:40;display:grid;place-items:center;text-align:center;padding:20px}
+.lock .big{font-size:70px}
+.welcome{height:100vh;height:100dvh;overflow-y:auto;display:grid;place-items:center;padding:16px}
+
+@media (max-width:760px){
+  .side{width:100%;border-right:none}
+  .main{display:none}
+  .app.chat .side{display:none}
+  .app.chat .main{display:flex}
+  .back{display:block}
+  .row{max-width:88%}
+  .plans{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="modal" id="modal"><div class="card" id="card"></div></div>
+
+<script>
+const KEY = 'supercenter_v1';
+const EMOJIS = ['😀','😎','🦊','🐼','🐱','🐶','🦄','🐸','🐯','🐙','👾','⭐','🌈','⚽','🎮','🎨'];
+const COLORS = ['#7c5cff','#22c55e','#f59e0b','#ef4444','#0ea5e9','#ec4899','#14b8a6','#a855f7'];
+const THEMES = [['midnight','🌙 Midnight',false],['light','☀️ Light',false],['ocean','🌊 Ocean',true],['sunset','🌅 Sunset',true],['forest','🌲 Forest',true]];
+const LIMITS = [0,15,30,45,60,90,120,180];
+const MAX_KIDS = 6;
+
+const BOTS = [
+  {id:'buddy',   name:'Buddy',       emoji:'🤖', color:'#7c5cff', tag:'Your friendly chat pal', pro:false, minAge:4, chips:['Hi!','How are you?','Tell me something fun','What can you do?']},
+  {id:'jokester',name:'Jokester',    emoji:'😂', color:'#f59e0b', tag:'Jokes all day long',     pro:false, minAge:4, chips:['Tell me a joke','Another one!','Knock knock']},
+  {id:'quizzy',  name:'Quizzy',      emoji:'🧠', color:'#ec4899', tag:'Trivia quiz master',     pro:false, minAge:6, chips:['Start quiz','A','B','C','D','My score']},
+  {id:'mathy',   name:'Mathy',       emoji:'➗', color:'#14b8a6', tag:'Math helper & quizzes',  pro:false, minAge:5, chips:['12 x 7','Times table 6','Quiz me','(5+3)*2']},
+  {id:'owl',     name:'Story Owl',   emoji:'🦉', color:'#a855f7', tag:'Make up stories together',pro:true, minAge:4, chips:['Tell me a story','New story']},
+  {id:'rocket',  name:'Rocket',      emoji:'🚀', color:'#0ea5e9', tag:'Space facts & planets',  pro:true,  minAge:4, chips:['Tell me about Mars','Space fact','Black holes','The Moon']},
+  {id:'chef',    name:'Chef Pepper', emoji:'🍳', color:'#ef4444', tag:'Easy recipes',           pro:true,  minAge:8, chips:['Pancakes','Smoothie','What can I cook?']},
+  {id:'coach',   name:'Coach Max',   emoji:'💪', color:'#22c55e', tag:'Workouts & stretches',   pro:true,  minAge:4, chips:['Quick workout','Stretch','Warm up']},
+];
+const botById = id => BOTS.find(b => b.id === id);
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const uid = () => Math.random().toString(36).slice(2, 10);
+const today = () => new Date().toISOString().slice(0, 10);
+const clampAge = n => Math.min(18, Math.max(4, Math.round(+n || 4)));
+
+let S = null;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const me = () => S && S.profiles.find(p => p.id === S.activeId);
+const owner = () => S.profiles.find(p => p.role === 'owner');
+const kids = () => S.profiles.filter(p => p.role === 'child');
+const isPro = () => S.plan === 'pro';
+
+function group(p) {
+  if (p.role === 'owner') return 'adult';
+  return p.age <= 7 ? 'little' : p.age <= 12 ? 'kid' : 'teen';
+}
+const GROUP_LABEL = {little:'Little (4–7)', kid:'Kid (8–12)', teen:'Teen (13–18)', adult:'Parent'};
+
+function newProfile(role, name, emoji, age) {
+  const p = {id: uid(), role, name, emoji, color: pick(COLORS), age: role === 'child' ? clampAge(age) : null,
+    theme: 'midnight', chats: {}, botState: {}, bots: {}, limit: 0,
+    usage: {day: today(), sec: 0, bonus: 0}, stats: {msgs: 0, flagged: 0}};
+  if (role === 'child') { p.limit = 60; BOTS.forEach(b => p.bots[b.id] = p.age >= b.minAge); }
+  return p;
+}
+function usage(p) {
+  if (!p.usage || p.usage.day !== today()) p.usage = {day: today(), sec: 0, bonus: 0};
+  return p.usage;
+}
+function timeLeft(p) {
+  if (p.role !== 'child' || !p.limit) return Infinity;
+  const u = usage(p);
+  return (p.limit + u.bonus) * 60 - u.sec;
+}
+function botStatus(b, p) {
+  if (b.pro && !isPro()) return 'locked';
+  if (p.role === 'child' && !p.bots[b.id]) return 'hidden';
+  return 'open';
+}
+
+/* ---------- safety (child profiles) ---------- */
+const BAD = ['fuck','shit','bitch','bastard','damn','crap','asshole','ass','dick','piss','idiot','stupid','dumb','loser','shut up','hate you'];
+const BAD_RE = new RegExp('\\b(' + BAD.map(w => w.replace(/ /g, '\\s+')).join('|') + ')(s|ed|er|ing|ty)?\\b', 'gi');
+const clean = t => t.replace(BAD_RE, m => '★'.repeat(Math.min(m.length, 6)));
+function privateInfo(t) {
+  return /\b\d{3}[\s.-]?\d{3}[\s.-]?\d{4}\b/.test(t) ||
+    /\S+@\S+\.\S+/.test(t) ||
+    /\b(my (home )?address|i live (at|on)|my password|my school is|my last name is)\b/i.test(t);
+}
+
+/* ---------- bots ---------- */
+const FUN = ['Octopuses have three hearts! 🐙','Honey never spoils. Archaeologists found 3,000-year-old honey that was still good! 🍯',
+  'A group of flamingos is called a "flamboyance." 🦩','Bananas are berries, but strawberries aren\'t! 🍌','Cows have best friends and get stressed when apart. 🐄',
+  'Sloths can hold their breath longer than dolphins! 🦥','A day on Venus is longer than its year. 🪐','Sea otters hold hands when they sleep so they don\'t drift apart. 🦦'];
+
+function buddy(t, c) {
+  const s = t.toLowerCase(), n = c.p.name;
+  if (/\b(bye|goodbye|see you|gtg|good night)\b/.test(s)) return `Bye ${n}! Come back soon! 👋`;
+  if (/\b(hi|hello|hey|yo|hiya|sup|howdy)\b/.test(s)) return pick([`Hi ${n}! 👋 How's your day going?`, `Hey ${n}! Great to see you. What's up?`]);
+  if (/how are you|how r u|how's it going|hows it going/.test(s)) return pick(["I'm doing great, thanks for asking! 😄 How about you?", "Feeling super! My circuits are happy. How are you?"]);
+  if (/\b(sad|upset|lonely|bad day|cry|crying|angry|mad|scared|worried|bullied)\b/.test(s))
+    return [`I'm sorry you feel that way, ${n}. 💜`, c.group === 'adult' ? "Want to talk about it? I'm here to listen." : "Talking to a grown-up you trust, like a parent or teacher, can really help. Want to tell me what happened?"];
+  if (/\b(happy|great|good|awesome|amazing|fine|excited|fantastic)\b/.test(s)) return pick(["Yay! That makes me happy too! 🎉 What made it good?", "Awesome! Tell me more!"]);
+  if (/what can you do|\bhelp\b/.test(s)) return "I love to chat! Tell me about your day or your favorite things. My friends Jokester, Quizzy and Mathy are fun too! 🤖";
+  if (/your name|who are you/.test(s)) return "I'm Buddy, a SuperCenter bot! I'm here to chat with you. 🤖";
+  if (/my name/.test(s)) return `Your name is ${n}! I'd never forget. 😊`;
+  if (/fun|bored|fact/.test(s)) return ['Here\'s a fun fact:', pick(FUN)];
+  if (/favou?rite/.test(s)) return pick(["My favorite color is purple 💜. What's yours?", "I love jokes, so my favorite bot friend is Jokester! What's your favorite thing to do?"]);
+  if (/thank/.test(s)) return "You're welcome! 💜";
+  if (/\?$/.test(s)) return pick(["Hmm, good question! What do you think? 🤔", "Ooh, I'm not sure! What do you think?"]);
+  return pick([`That's cool, ${n}! Tell me more.`, "Interesting! 🤔 What else?", "I like talking with you! What's your favorite thing to do?", "No way! And then what happened?"]);
+}
+
+const JOKES = [['Why did the scarecrow win an award?','Because he was outstanding in his field! 🌾'],['What do you call a bear with no teeth?','A gummy bear! 🐻'],
+  ['Why can\'t a bicycle stand up by itself?','It\'s two-tired! 🚲'],['What do you call cheese that isn\'t yours?','Nacho cheese! 🧀'],
+  ['Why did the math book look sad?','It had too many problems. 📘'],['What do you call a sleeping dinosaur?','A dino-snore! 🦕'],
+  ['How do you make a tissue dance?','Put a little boogie in it! 🤧'],['Why are fish so smart?','Because they live in schools! 🐟'],
+  ['What did the ocean say to the beach?','Nothing, it just waved. 🌊'],['Why don\'t eggs tell jokes?','They\'d crack each other up! 🥚'],
+  ['What has ears but cannot hear?','A cornfield! 🌽'],['Why did the cookie go to the doctor?','Because it felt crummy! 🍪'],
+  ['What do you call a dog magician?','A labracadabrador! 🐶'],['Why was the computer cold?','It left its Windows open! 💻']];
+const KNOCK = [['Lettuce','Lettuce in, it\'s cold out here! 🥶'],['Boo','Aww, don\'t cry, it\'s just a joke! 😢'],['Cow says','No, a cow says mooooo! 🐄'],['Interrupting cow','MOO! 🐮']];
+function jokester(t, c) {
+  const s = t.toLowerCase(), st = c.st;
+  if (st.kk === 1) { if (/who.?s there|who is there/.test(s)) { st.kk = 2; return KNOCK[st.k][0] + '.'; } st.kk = 0; return 'You\'re supposed to say "Who\'s there?" 😄'; }
+  if (st.kk === 2) { st.kk = 0; return KNOCK[st.k][1]; }
+  if (/knock/.test(s)) { st.kk = 1; st.k = Math.floor(Math.random() * KNOCK.length); return 'Knock knock! 🚪'; }
+  st.i = ((st.i ?? Math.floor(Math.random() * JOKES.length)) + 1) % JOKES.length;
+  return [...JOKES[st.i], 'Want another? Or say "knock knock"!'].slice(0, 2);
+}
+
+const QUIZ = [
+  {q:'What is the biggest planet in our solar system?', o:['Mars','Jupiter','Earth','Venus'], a:1},
+  {q:'How many legs does a spider have?', o:['6','8','10','4'], a:1},
+  {q:'What color do you get when you mix blue and yellow?', o:['Green','Purple','Orange','Brown'], a:0},
+  {q:'Which animal is known as the King of the Jungle?', o:['Tiger','Elephant','Lion','Bear'], a:2},
+  {q:'What do bees make?', o:['Milk','Honey','Jam','Butter'], a:1},
+  {q:'How many continents are there?', o:['5','6','7','8'], a:2},
+  {q:'What is frozen water called?', o:['Steam','Ice','Fog','Rain'], a:1},
+  {q:'Which ocean is the largest?', o:['Atlantic','Indian','Arctic','Pacific'], a:3},
+  {q:'What gas do plants breathe in?', o:['Oxygen','Carbon dioxide','Helium','Hydrogen'], a:1},
+  {q:'How many days are in a leap year?', o:['364','365','366','367'], a:2},
+  {q:'Which is the fastest land animal?', o:['Cheetah','Horse','Lion','Rabbit'], a:0},
+  {q:'What is the capital of France?', o:['Rome','Madrid','Paris','Berlin'], a:2},
+  {q:'How many sides does a hexagon have?', o:['5','6','7','8'], a:1},
+  {q:'Who painted the Mona Lisa?', o:['Van Gogh','Picasso','Da Vinci','Monet'], a:2},
+  {q:'What is the hardest natural substance?', o:['Gold','Iron','Diamond','Quartz'], a:2}];
+const askQ = st => { const q = QUIZ[st.cur]; return `❓ ${q.q}\n` + q.o.map((o, i) => `${'ABCD'[i]}) ${o}`).join('\n'); };
+function quizzy(t, c) {
+  const s = t.toLowerCase().trim(), st = c.st;
+  st.score ??= 0; st.total ??= 0;
+  if (/score/.test(s)) return `🏆 Your score: ${st.score} out of ${st.total}.`;
+  if (st.cur != null) {
+    const q = QUIZ[st.cur];
+    let ans = 'abcd'.indexOf(s.replace(/[^a-d]/g, '').slice(0, 1));
+    if (s.length > 1 && !/^[a-d][).]?$/.test(s)) ans = q.o.findIndex(o => o.toLowerCase() === s);
+    if (ans < 0) return 'Answer with A, B, C or D! 🙂';
+    st.total++;
+    const right = ans === q.a;
+    if (right) st.score++;
+    st.cur = (st.cur + 1 + Math.floor(Math.random() * 3)) % QUIZ.length;
+    return [right ? pick(['✅ Correct! Great job!', '✅ Yes! You got it!', '✅ Nailed it! 🎉']) : `❌ Not quite. The answer was ${'ABCD'[q.a]}) ${q.o[q.a]}.`, `Score: ${st.score}/${st.total}. Next one!`, askQ(st)];
+  }
+  if (/start|quiz|play|yes|go|next|ready/.test(s)) { st.cur = Math.floor(Math.random() * QUIZ.length); return ["Let's go! 🧠", askQ(st)]; }
+  return 'Hi! I\'m Quizzy. Say "Start quiz" to play trivia! 🧠';
+}
+
+function calc(src) {
+  const toks = src.match(/\d*\.?\d+|[-+*/%^()]/g) || [];
+  let i = 0;
+  const peek = () => toks[i], eat = () => toks[i++];
+  function expr() { let v = term(); while (peek() === '+' || peek() === '-') { const o = eat(), r = term(); v = o === '+' ? v + r : v - r; } return v; }
+  function term() { let v = pow(); while (['*','/','%'].includes(peek())) { const o = eat(), r = pow(); if ((o === '/' || o === '%') && r === 0) throw 'zero'; v = o === '*' ? v * r : o === '/' ? v / r : v % r; } return v; }
+  function pow() { const b = unary(); if (peek() === '^') { eat(); return Math.pow(b, pow()); } return b; }
+  function unary() { if (peek() === '-') { eat(); return -unary(); } if (peek() === '+') { eat(); return unary(); } return atom(); }
+  function atom() { const t = eat(); if (t === '(') { const v = expr(); if (eat() !== ')') throw 'bad'; return v; } const n = parseFloat(t); if (isNaN(n)) throw 'bad'; return n; }
+  const v = expr(); if (i < toks.length) throw 'bad'; return v;
+}
+function mathy(t, c) {
+  const s = t.toLowerCase(), st = c.st;
+  let m = s.match(/times ?tables? (?:of |for )?(\d+)/) || s.match(/(\d+) times ?tables?/);
+  if (m) { const n = +m[1]; return `📋 ${n} times table:\n` + Array.from({length: 12}, (_, k) => `${n} × ${k + 1} = ${n * (k + 1)}`).join('\n'); }
+  if (st.ans != null && /^\s*-?\d+(\.\d+)?\s*$/.test(s)) {
+    const ok = +s === st.ans, a = st.ans; st.ans = null;
+    return [ok ? '✅ Correct! You\'re a math star! ⭐' : `❌ Close! The answer was ${a}.`, 'Say "Quiz me" for another!'];
+  }
+  if (/quiz|test me|practice|problem/.test(s)) {
+    const easy = c.group === 'little', ops = easy ? ['+','-'] : ['+','-','×'];
+    const op = pick(ops); let a = Math.ceil(Math.random() * (easy ? 10 : 12)), b = Math.ceil(Math.random() * (easy ? 10 : 12));
+    if (op === '-' && b > a) [a, b] = [b, a];
+    st.ans = op === '+' ? a + b : op === '-' ? a - b : a * b;
+    return `🧮 What is ${a} ${op} ${b}?`;
+  }
+  const e = s.replace(/what'?s|what is|calculate|solve|equals|=|\?/g, '').replace(/divided by/g, '/').replace(/plus/g, '+').replace(/minus/g, '-')
+    .replace(/times|multiplied by|[x×]/g, '*').replace(/÷/g, '/').replace(/,/g, '').trim();
+  if (/\d/.test(e) && /^[\d\s+\-*/^().%]+$/.test(e)) {
+    try { const v = calc(e); return `${e} = ${Math.round(v * 1e10) / 1e10} ✨`; }
+    catch (err) { return err === 'zero' ? 'You can\'t divide by zero! 🙃' : 'Hmm, I couldn\'t read that sum. Try something like 12 x 7.'; }
+  }
+  return 'I\'m Mathy! Type a sum like "25 + 17", ask for "times table 8", or say "Quiz me". ➗';
+}
+
+function owl(t, c) {
+  const s = t.toLowerCase(), st = c.st;
+  if (/story|new|again|yes/.test(s) && !st.step) { st.step = 1; st.h = st.pl = st.pr = ''; return 'Hoo-hoo! 🦉 Let\'s make a story together.\nFirst: who is our hero? (like "a brave cat" or "a tiny robot")'; }
+  if (st.step === 1) { st.h = t.trim(); st.step = 2; return `Ooh, ${st.h}! Where does the adventure happen? (like "a candy forest" or "the moon")`; }
+  if (st.step === 2) { st.pl = t.trim(); st.step = 3; return 'And what problem do they face? (like "a lost treasure" or "a grumpy dragon")'; }
+  if (st.step === 3) {
+    st.pr = t.trim(); st.step = 0;
+    const H = st.h.charAt(0).toUpperCase() + st.h.slice(1);
+    return ['📖 Here is our story...',
+      `Once upon a time, ${st.h} lived near ${st.pl}. Every day was quiet and happy, until one morning everyone heard about ${st.pr}.\n\n` +
+      `"I can help!" said ${st.h}. ${H} packed a snack, took a deep breath, and set off. ${pick(['A friendly squirrel showed the way.','A wise old turtle gave a clue.','A shooting star lit up the path.'])}\n\n` +
+      `It wasn't easy, but by being clever and kind, ${st.h} solved the problem of ${st.pr}. Everyone cheered, and ${st.pl} was happier than ever.\n\nThe End. ✨`,
+      'Want to make another? Say "New story"!'];
+  }
+  return 'Hoo-hoo! 🦉 Say "Tell me a story" and we\'ll make one together.';
+}
+
+const SPACE = {
+  sun:'☀️ The Sun is a star! It\'s so big that about 1.3 million Earths could fit inside it.',
+  mercury:'Mercury is the closest planet to the Sun and the smallest planet. A year there is only 88 days!',
+  venus:'Venus is the hottest planet, about 465°C, because its thick clouds trap heat. 🔥',
+  earth:'🌍 Earth is the only planet we know of with life. About 71% of it is covered in water.',
+  moon:'🌙 The Moon is about 384,000 km away. Only 12 people have ever walked on it!',
+  mars:'🔴 Mars is called the Red Planet because of rusty dust. It has the tallest volcano in the solar system, Olympus Mons!',
+  jupiter:'Jupiter is the biggest planet. Its Great Red Spot is a storm bigger than Earth! 🌪️',
+  saturn:'🪐 Saturn\'s rings are made of ice and rock. Saturn is so light it could float in a giant bathtub!',
+  uranus:'Uranus spins on its side, like a rolling ball! It\'s an icy blue-green planet.',
+  neptune:'Neptune has the fastest winds in the solar system, over 2,000 km/h! 💨',
+  pluto:'Pluto is a dwarf planet. It has a giant heart-shaped glacier on it! 💙',
+  'black hole':'🕳️ A black hole has gravity so strong that not even light can escape it!',
+  star:'⭐ Stars are giant balls of hot gas. The closest star after the Sun is Proxima Centauri.',
+  astronaut:'👩‍🚀 Astronauts on the space station see about 16 sunrises every day!'};
+const SPACE_FACTS = ['There are more stars in the universe than grains of sand on all Earth\'s beaches! ✨','Footprints on the Moon can last millions of years because there\'s no wind. 👣',
+  'Space is completely silent because there\'s no air to carry sound. 🤫','A day on Venus is longer than its year! 🪐','The Sun\'s light takes about 8 minutes to reach Earth. ☀️'];
+function rocket(t) {
+  const s = t.toLowerCase();
+  for (const k in SPACE) if (s.includes(k)) return [SPACE[k], 'Ask me about another planet! 🚀'];
+  if (/fact|space|tell|more|another/.test(s)) return pick(SPACE_FACTS);
+  return 'I\'m Rocket! 🚀 Ask me about a planet, the Sun, the Moon, black holes, or say "Space fact".';
+}
+
+const RECIPES = {
+  pancake:['🥞 Easy Pancakes','1 cup flour, 1 cup milk, 1 egg, 1 tbsp sugar, 1 tsp baking powder.\n1. Mix everything until smooth.\n2. Pour small circles into a hot greased pan.\n3. Flip when bubbles appear. Cook 1 more minute.\n4. Top with fruit or syrup!', true],
+  smoothie:['🍓 Berry Smoothie','1 banana, 1 cup berries, 1 cup milk or yogurt, a little honey.\n1. Put it all in a blender.\n2. Blend until smooth.\n3. Pour and enjoy!', true],
+  sandwich:['🥪 Super Sandwich','2 slices bread, cheese, ham or turkey, lettuce, tomato.\n1. Spread butter or mayo on the bread.\n2. Stack your fillings.\n3. Cut it in half (triangles taste better 😉).', true],
+  pizza:['🍕 Mini Pizzas','English muffins, pizza sauce, cheese, toppings.\n1. Split the muffins and spread sauce.\n2. Add cheese and toppings.\n3. Bake at 200°C for 8–10 minutes.', true],
+  cookie:['🍪 Choc Chip Cookies','1/2 cup butter, 1/2 cup sugar, 1 egg, 1 cup flour, 1/2 tsp baking soda, 1/2 cup choc chips.\n1. Mix butter and sugar, add egg.\n2. Stir in flour, soda and chips.\n3. Scoop balls onto a tray.\n4. Bake at 180°C for 10 minutes.', true],
+  salad:['🥗 Rainbow Salad','Lettuce, cherry tomatoes, cucumber, carrot, sweetcorn.\n1. Wash all the veggies.\n2. Chop and mix in a bowl.\n3. Add a little olive oil and lemon.', true]};
+function chef(t, c) {
+  const s = t.toLowerCase();
+  for (const k in RECIPES) if (s.includes(k)) {
+    const r = RECIPES[k], out = [`${r[0]}\n\n${r[1]}`];
+    if (c.group !== 'adult' && c.group !== 'teen') out.push('👩‍🍳 Safety first: ask a grown-up to help with the stove, oven, blender or knives!');
+    return out;
+  }
+  if (/cook|make|recipe|hungry|what/.test(s)) return 'I can teach you: pancakes 🥞, smoothie 🍓, sandwich 🥪, mini pizza 🍕, cookies 🍪 or salad 🥗. Which one?';
+  return 'Hi, I\'m Chef Pepper! 🍳 Tell me what you\'d like to make.';
+}
+
+const MOVES = ['10 jumping jacks','5 push-ups (knees are fine!)','10 squats','20 seconds of high knees','5 frog jumps','10 arm circles each way','15-second plank','8 lunges each leg','10 star jumps','20 seconds running on the spot'];
+function coach(t, c) {
+  const s = t.toLowerCase();
+  if (/warm/.test(s)) return '🔥 Warm-up (2 min):\n• March on the spot – 30s\n• Arm circles – 30s\n• Gentle twists – 30s\n• Toe touches – 30s\nNow you\'re ready!';
+  if (/stretch|cool/.test(s)) return '🧘 Stretch time:\n• Reach to the sky – 10s\n• Touch your toes – 10s\n• Butterfly sit – 15s\n• Cat-cow – 5 times\n• Big deep breath! 😌';
+  if (/workout|exercise|move|train|quick|go/.test(s)) {
+    const set = [...MOVES].sort(() => Math.random() - .5).slice(0, c.group === 'little' ? 3 : 5);
+    return ['💪 Here\'s your workout:\n' + set.map((m, i) => `${i + 1}. ${m}`).join('\n'), 'Rest when you need to and drink some water! 💧'];
+  }
+  if (/tired|done|finished/.test(s)) return 'Awesome work! 🏅 Grab some water and stretch out.';
+  return 'Coach Max here! 💪 Say "Quick workout", "Warm up" or "Stretch".';
+}
+const BOT_FN = {buddy, jokester, quizzy, mathy, owl, rocket, chef, coach};
+const GREET = {
+  buddy: n => `Hi ${n}! I'm Buddy 🤖. What would you like to talk about?`,
+  jokester: n => `Hey ${n}! Ready to laugh? Say "Tell me a joke"! 😂`,
+  quizzy: n => `Hi ${n}! I'm Quizzy 🧠. Say "Start quiz" to test your brain!`,
+  mathy: n => `Hi ${n}! I'm Mathy ➗. Give me a sum or say "Quiz me".`,
+  owl: n => `Hoo-hoo, ${n}! 🦉 Want to make a story together?`,
+  rocket: n => `3… 2… 1… Blast off, ${n}! 🚀 Ask me anything about space.`,
+  chef: n => `Bonjour ${n}! 🍳 What shall we cook today?`,
+  coach: n => `Let's get moving, ${n}! 💪 Want a quick workout?`};
+
+/* ---------- UI state ---------- */
+let cur = 'buddy';      // open chat: bot id or 'family'
+let mobileChat = false;
+let typing = null;      // {pid, chat}
+
+function chatOf(p, id) {
+  if (!p.chats[id]) p.chats[id] = [{from: 'bot', text: GREET[id](p.name), t: Date.now()}];
+  return p.chats[id];
+}
+
+/* ---------- render ---------- */
+function render() {
+  if (!S) return renderWelcome();
+  const p = me();
+  document.documentElement.dataset.theme = p.theme || 'midnight';
+  document.body.classList.toggle('little', group(p) === 'little');
+  if (cur !== 'family' && botStatus(botById(cur), p) !== 'open') cur = 'buddy';
+  if (cur === 'family' && !isPro()) cur = 'buddy';
+  if (timeLeft(p) <= 0) return renderLock(p);
+
+  const visible = BOTS.filter(b => botStatus(b, p) !== 'hidden');
+  const free = visible.filter(b => !b.pro), pro = visible.filter(b => b.pro);
+  const last = id => { const c = id === 'family' ? S.family : p.chats[id]; if (!c || !c.length) return ''; const m = c[c.length - 1]; return m.text.split('\n')[0]; };
+  const item = b => {
+    const st = botStatus(b, p);
+    return `<button class="item ${cur === b.id ? 'on' : ''} ${st === 'locked' ? 'locked' : ''}" data-chat="${b.id}">
+      <div class="av" style="background:${b.color}22">${b.emoji}</div>
+      <div class="t"><b>${b.name} ${st === 'locked' ? '🔒' : ''}</b><small>${esc(last(b.id) || b.tag)}</small></div></button>`;
+  };
+  const left = timeLeft(p);
+
+  $('#root').innerHTML = `
+  <div class="app ${mobileChat ? 'chat' : ''}">
+    <aside class="side">
+      <div class="logo"><span>SuperCenter</span></div>
+      <div class="me">
+        <button class="av" style="background:${p.color}33" id="switchBtn" title="Switch profile">${p.emoji}</button>
+        <div class="who"><b>${esc(p.name)}</b>
+          <span class="badge ${isPro() ? 'pro' : ''}">${isPro() ? 'PRO' : 'FREE'}</span>
+          ${p.role === 'child' ? `<span class="badge kid">🛡️ ${GROUP_LABEL[group(p)]}</span>` : ''}</div>
+        ${isPro() ? '<button class="btn ghost small" id="switchBtn2">Switch</button>' : ''}
+      </div>
+      <div class="list">
+        ${isPro() ? `<div class="sec">Family</div>
+          <button class="item ${cur === 'family' ? 'on' : ''}" data-chat="family"><div class="av" style="background:#f59e0b22">👨‍👩‍👧</div>
+          <div class="t"><b>Family Chat</b><small>${esc(last('family') || 'Message your family')}</small></div></button>` : ''}
+        <div class="sec">Bots</div>${free.map(item).join('')}
+        ${pro.length ? `<div class="sec">Pro bots ${isPro() ? '' : '🔒'}</div>${pro.map(item).join('')}` : ''}
+      </div>
+      <div class="foot">
+        ${p.role === 'owner' && isPro() ? '<button class="btn" id="dashBtn">👨‍👩‍👧 Parent Zone</button>' : ''}
+        ${p.role === 'owner' && !isPro() ? '<button class="btn" id="upBtn">⭐ Get Pro</button>' : ''}
+        <button class="btn ghost" id="setBtn">⚙️ Settings</button>
+      </div>
+    </aside>
+    <main class="main">${renderChat(p, left)}</main>
+  </div>`;
+  bind();
+  const box = $('#msgs'); if (box) box.scrollTop = box.scrollHeight;
+}
+
+function renderChat(p, left) {
+  const fam = cur === 'family', b = fam ? null : botById(cur);
+  const msgs = fam ? S.family : chatOf(p, cur);
+  const rows = msgs.map(m => {
+    if (m.from === 'sys') return `<div class="sys">${esc(m.text)}</div>`;
+    if (fam) {
+      const who = S.profiles.find(x => x.id === m.pid) || {name: 'Someone', emoji: '👤', color: '#888'};
+      const mine = m.pid === p.id;
+      return `<div class="row ${mine ? 'me' : ''}"><div class="av" style="background:${who.color}33">${who.emoji}</div>
+        <div>${mine ? '' : `<div class="from">${esc(who.name)}</div>`}<div class="bub">${esc(m.text)}</div></div></div>`;
+    }
+    return m.from === 'me'
+      ? `<div class="row me"><div class="av" style="background:${p.color}33">${p.emoji}</div><div class="bub">${esc(m.text)}</div></div>`
+      : `<div class="row"><div class="av" style="background:${b.color}22">${b.emoji}</div><div class="bub">${esc(m.text)}</div></div>`;
+  }).join('');
+  const isTyping = typing && typing.pid === p.id && typing.chat === cur;
+  return `
+    <div class="head">
+      <button class="back" id="backBtn">‹</button>
+      <div class="av" style="background:${fam ? '#f59e0b22' : b.color + '22'}">${fam ? '👨‍👩‍👧' : b.emoji}</div>
+      <div class="t"><b>${fam ? 'Family Chat' : b.name}</b><br><small>${fam ? S.profiles.map(x => esc(x.name)).join(', ') : (isTyping ? 'typing…' : 'Bot · ' + b.tag)}</small></div>
+      ${left !== Infinity ? `<span class="timer" id="timer">⏳ ${fmtLeft(left)} left</span>` : ''}
+    </div>
+    <div class="msgs" id="msgs">${rows}
+      ${isTyping ? `<div class="row"><div class="av" style="background:${b.color}22">${b.emoji}</div><div class="bub dots"><span></span><span></span><span></span></div></div>` : ''}
+    </div>
+    ${fam ? '' : `<div class="chips">${b.chips.map(c => `<button class="chip">${esc(c)}</button>`).join('')}</div>`}
+    <form class="compose" id="compose">
+      <input id="msg" autocomplete="off" maxlength="500" placeholder="${fam ? 'Message your family…' : 'Message ' + b.name + '…'}">
+      <button class="btn">Send</button>
+    </form>`;
+}
+const fmtLeft = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m ${String(s % 60).padStart(2, '0')}s`; };
+
+function bind() {
+  document.querySelectorAll('[data-chat]').forEach(el => el.onclick = () => {
+    const id = el.dataset.chat, b = botById(id);
+    if (b && botStatus(b, me()) === 'locked') return me().role === 'owner' ? openUpgrade() : alertModal('🔒 Pro bot', 'Ask your parent about SuperCenter Pro to chat with this bot.');
+    cur = id; mobileChat = true; render(); setTimeout(() => $('#msg')?.focus(), 0);
+  });
+  $('#compose').onsubmit = e => { e.preventDefault(); const v = $('#msg').value; $('#msg').value = ''; send(v); };
+  document.querySelectorAll('.chip').forEach(c => c.onclick = () => send(c.textContent));
+  $('#backBtn').onclick = () => { mobileChat = false; render(); };
+  $('#switchBtn').onclick = () => isPro() ? openSwitcher() : openSettings();
+  $('#switchBtn2') && ($('#switchBtn2').onclick = openSwitcher);
+  $('#setBtn').onclick = openSettings;
+  $('#upBtn') && ($('#upBtn').onclick = openUpgrade);
+  $('#dashBtn') && ($('#dashBtn').onclick = openDash);
+}
+
+/* ---------- sending ---------- */
+function send(text) {
+  text = text.trim(); if (!text) return;
+  const p = me(), chatId = cur;
+  if (timeLeft(p) <= 0) return render();
+  const list = chatId === 'family' ? S.family : chatOf(p, chatId);
+  if (p.role === 'child') {
+    if (privateInfo(text)) {
+      list.push({from: 'sys', pid: p.id, text: '🛡️ Whoa! That looks like private info (a phone number, email, address or password). SuperCenter didn\'t send it. Keep that just for your family!', t: Date.now()});
+      p.stats.flagged++; save(); return render();
+    }
+    text = clean(text);
+  }
+  p.stats.msgs++;
+  if (chatId === 'family') { list.push({pid: p.id, text, t: Date.now()}); save(); return render(); }
+  list.push({from: 'me', text, t: Date.now()});
+  let reply;
+  try { reply = BOT_FN[chatId](text, {p, st: (p.botState[chatId] ||= {}), group: group(p)}); }
+  catch (e) { reply = 'Oops, my circuits got tangled! Try again? 🤖'; }
+  if (!Array.isArray(reply)) reply = [reply];
+  save();
+  typing = {pid: p.id, chat: chatId}; render();
+  let i = 0;
+  const next = () => {
+    const r = reply[i++];
+    setTimeout(() => {
+      list.push({from: 'bot', text: r, t: Date.now()});
+      if (i >= reply.length) typing = null;
+      save(); render();
+      if (i < reply.length) next();
+    }, Math.min(1800, 500 + r.length * 12));
+  };
+  next();
+}
+
+/* ---------- modals ---------- */
+function openModal(html, closable = true) {
+  $('#card').innerHTML = (closable ? '<button class="x" id="mx">×</button>' : '') + html;
+  $('#modal').classList.add('open');
+  if (closable) $('#mx').onclick = closeModal;
+}
+function closeModal() { $('#modal').classList.remove('open'); }
+$('#modal').onclick = e => { if (e.target.id === 'modal' && $('#mx')) closeModal(); };
+function alertModal(title, msg) { openModal(`<h2>${title}</h2><p class="muted">${msg}</p><br><button class="btn" id="okB">OK</button>`); $('#okB').onclick = closeModal; }
+
+function askPin(title, onOk) {
+  openModal(`<h2>🔐 ${esc(title)}</h2><p class="muted">Enter the 4-digit parent PIN.</p>
+    <div class="field"><input id="pinIn" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="font-size:1.5em;letter-spacing:10px;text-align:center"></div>
+    <div class="err" id="pinErr"></div><button class="btn" id="pinOk" style="width:100%">Unlock</button>`);
+  const go = () => { if ($('#pinIn').value === S.pin) { closeModal(); onOk(); } else { $('#pinErr').textContent = 'Wrong PIN. Try again.'; $('#pinIn').value = ''; } };
+  $('#pinOk').onclick = go; $('#pinIn').onkeydown = e => e.key === 'Enter' && go(); $('#pinIn').focus();
+}
+function pinFields() {
+  return `<div class="field"><label>Create a 4-digit parent PIN (keeps kids out of the Parent Zone)</label><input id="p1" type="password" inputmode="numeric" maxlength="4" placeholder="••••"></div>
+    <div class="field"><label>Type it again</label><input id="p2" type="password" inputmode="numeric" maxlength="4" placeholder="••••"></div>`;
+}
+function readPin(errEl) {
+  const a = $('#p1').value, b = $('#p2').value;
+  if (!/^\d{4}$/.test(a)) { errEl.textContent = 'The PIN must be exactly 4 numbers.'; return null; }
+  if (a !== b) { errEl.textContent = 'The PINs don\'t match.'; return null; }
+  return a;
+}
+
+const PLAN_CARDS = sel => `
+  <div class="plans">
+    <button class="plan ${sel === 'free' ? 'on' : ''}" data-plan="free"><h3>Free</h3><div class="price">$0</div>
+      <ul><li>4 bots: Buddy, Jokester, Quizzy, Mathy</li><li>1 profile</li><li>2 themes</li></ul></button>
+    <button class="plan ${sel === 'pro' ? 'on' : ''}" data-plan="pro"><h3>Pro <span class="badge pro">FAMILY</span></h3><div class="price">$4.99<small class="muted">/mo</small></div>
+      <ul><li>All 8 bots</li><li>Up to ${MAX_KIDS} kid profiles, ages 4–18</li><li>Parent Zone: PIN, time limits, bot controls</li><li>Safety filter & private-info blocker</li><li>Family Chat</li><li>5 themes</li></ul></button>
+  </div>
+  <p class="note">Demo app: Pro is free to try here. No payment is taken and no card details are asked for.</p>`;
+
+function openUpgrade() {
+  openModal(`<h2>⭐ SuperCenter Pro</h2><p class="muted">Made for families. Safe, parent-friendly chats for kids aged 4 to 18.</p>${PLAN_CARDS('pro')}
+    ${pinFields()}<div class="err" id="err"></div><button class="btn" id="goPro" style="width:100%">Start Pro</button>`);
+  document.querySelectorAll('.plan').forEach(el => el.onclick = () => { if (el.dataset.plan === 'free') closeModal(); });
+  $('#goPro').onclick = () => {
+    const pin = readPin($('#err')); if (!pin) return;
+    S.plan = 'pro'; S.pin = pin; save(); closeModal(); render();
+    alertModal('🎉 Welcome to Pro!', 'All bots are unlocked. Open the <b>Parent Zone</b> to add your kids.');
+  };
+}
+
+function openSwitcher() {
+  const p = me();
+  openModal(`<h2>Who's chatting?</h2><p class="muted">${p.role === 'child' ? 'Switching needs the parent PIN.' : 'Pick a profile.'}</p><br>
+    ${S.profiles.map(x => `<button class="kid" style="width:100%;text-align:left" data-pid="${x.id}">
+      <div class="av" style="background:${x.color}33">${x.emoji}</div><div class="t"><b>${esc(x.name)}</b><br>
+      <small class="muted">${x.role === 'owner' ? 'Parent' : `Age ${x.age} · ${GROUP_LABEL[group(x)]}`}</small></div>${x.id === p.id ? '<span class="badge">Now</span>' : ''}</button>`).join('')}
+    ${p.role === 'owner' ? '<br><button class="btn ghost" id="addK" style="width:100%">+ Add a child</button>' : ''}`);
+  document.querySelectorAll('[data-pid]').forEach(el => el.onclick = () => {
+    const go = () => { S.activeId = el.dataset.pid; cur = 'buddy'; mobileChat = false; typing = null; save(); closeModal(); render(); };
+    if (el.dataset.pid === p.id) return closeModal();
+    p.role === 'child' ? askPin('Switch profile', go) : go();
+  });
+  $('#addK') && ($('#addK').onclick = () => editKid(null));
+}
+
+function openDash() {
+  const ks = kids();
+  openModal(`<h2>👨‍👩‍👧 Parent Zone</h2><p class="muted">Manage your kids' profiles, ages, bots and screen time.</p><br>
+    ${ks.length ? ks.map(k => {
+      const u = usage(k), mins = Math.floor(u.sec / 60), lim = k.limit ? k.limit + u.bonus : 0;
+      return `<div class="kid"><div class="av" style="background:${k.color}33">${k.emoji}</div>
+        <div class="t"><b>${esc(k.name)}</b> <span class="badge">Age ${k.age}</span><br>
+        <small class="muted">${GROUP_LABEL[group(k)]} · ${k.stats.msgs} messages · ${k.stats.flagged} blocked for privacy</small><br>
+        <small class="muted">Today: ${mins} min${lim ? ` of ${lim} min` : ' (no limit)'}</small>
+        ${lim ? `<div class="bar"><i style="width:${Math.min(100, u.sec / (lim * 60) * 100)}%"></i></div>` : ''}</div>
+        <button class="btn ghost small" data-edit="${k.id}">Edit</button></div>`;
+    }).join('') : '<p class="muted">No kids added yet.</p>'}
+    <br><button class="btn" id="addK" style="width:100%" ${ks.length >= MAX_KIDS ? 'disabled' : ''}>+ Add a child ${ks.length >= MAX_KIDS ? `(max ${MAX_KIDS})` : ''}</button>
+    <button class="btn ghost" id="chPin" style="width:100%;margin-top:8px">🔐 Change parent PIN</button>`);
+  document.querySelectorAll('[data-edit]').forEach(el => el.onclick = () => editKid(el.dataset.edit));
+  $('#addK').onclick = () => ks.length < MAX_KIDS && editKid(null);
+  $('#chPin').onclick = () => askPin('Confirm current PIN', () => {
+    openModal(`<h2>🔐 New PIN</h2>${pinFields()}<div class="err" id="err"></div><button class="btn" id="sv" style="width:100%">Save</button>`);
+    $('#sv').onclick = () => { const pin = readPin($('#err')); if (pin) { S.pin = pin; save(); alertModal('Saved', 'Your new PIN is set.'); } };
+  });
+}
+
+function editKid(id) {
+  const k = id ? S.profiles.find(x => x.id === id) : null;
+  const d = k ? {...k, bots: {...k.bots}} : {name: '', emoji: pick(EMOJIS), age: 8, limit: 60, bots: null};
+  openModal(`<h2>${k ? 'Edit ' + esc(k.name) : 'Add a child'}</h2>
+    <div class="field"><label>Name</label><input id="kn" maxlength="20" value="${esc(d.name)}" placeholder="Child's name"></div>
+    <div class="field"><label>Age (4–18 · the youngest age you can set is 4)</label>
+      <div class="agebox"><input type="range" id="ka" min="4" max="18" value="${d.age}"><input type="number" id="kaN" min="4" max="18" value="${d.age}" style="width:80px"></div>
+      <small class="muted" id="kg"></small></div>
+    <div class="field"><label>Avatar</label><div class="emojis" id="ke">${EMOJIS.map(e => `<button class="${e === d.emoji ? 'on' : ''}">${e}</button>`).join('')}</div></div>
+    <div class="field"><label>Daily screen time</label><select id="kl">${LIMITS.map(l => `<option value="${l}" ${l === d.limit ? 'selected' : ''}>${l ? (l >= 60 ? `${l / 60} hour${l > 60 ? 's' : ''}`.replace('1.5 hours', '1½ hours') : l + ' minutes') : 'No limit'}</option>`).join('')}</select></div>
+    <div class="field"><label>Bots this child can use</label><div id="kb"></div></div>
+    ${k ? '<button class="btn ghost small" id="kBonus">+15 min today</button> ' : ''}
+    <div class="err" id="err"></div>
+    <div style="display:flex;gap:8px;margin-top:10px">${k ? '<button class="btn danger" id="kDel">Remove</button>' : ''}<button class="btn" id="kSave" style="flex:1">${k ? 'Save' : 'Add child'}</button></div>`);
+  let bots = d.bots, touched = !!k;
+  const age = () => clampAge($('#kaN').value);
+  const drawBots = () => {
+    const a = age();
+    if (!touched) { bots = {}; BOTS.forEach(b => bots[b.id] = a >= b.minAge); }
+    $('#kg').textContent = 'Mode: ' + GROUP_LABEL[a <= 7 ? 'little' : a <= 12 ? 'kid' : 'teen'] + (a <= 7 ? ' · bigger text, simpler math' : '');
+    $('#kb').innerHTML = BOTS.map(b => `<div class="tog"><span>${b.emoji} ${b.name} ${b.pro ? '<span class="badge pro">PRO</span>' : ''}
+      ${a < b.minAge ? `<small class="muted">· suggested ${b.minAge}+</small>` : ''}</span><button class="switch ${bots[b.id] ? 'on' : ''}" data-b="${b.id}"></button></div>`).join('');
+    document.querySelectorAll('[data-b]').forEach(el => el.onclick = () => { touched = true; bots[el.dataset.b] = !bots[el.dataset.b]; drawBots(); });
+  };
+  $('#ka').oninput = () => { $('#kaN').value = $('#ka').value; drawBots(); };
+  $('#kaN').oninput = () => { const v = +$('#kaN').value; if (v >= 4 && v <= 18) { $('#ka').value = v; drawBots(); } };
+  $('#kaN').onchange = () => {
+    const raw = +$('#kaN').value, v = clampAge(raw);
+    $('#err').textContent = raw < 4 ? 'The youngest age you can set is 4.' : raw > 18 ? 'The oldest age is 18.' : '';
+    $('#kaN').value = v; $('#ka').value = v; drawBots();
+  };
+  document.querySelectorAll('#ke button').forEach(el => el.onclick = () => { document.querySelectorAll('#ke button').forEach(x => x.classList.remove('on')); el.classList.add('on'); });
+  drawBots();
+  $('#kBonus') && ($('#kBonus').onclick = () => { usage(k).bonus += 15; save(); $('#err').textContent = '✓ Added 15 minutes for today.'; });
+  $('#kDel') && ($('#kDel').onclick = () => {
+    openModal(`<h2>Remove ${esc(k.name)}?</h2><p class="muted">This deletes their profile and chats. It can't be undone.</p><br>
+      <div style="display:flex;gap:8px"><button class="btn ghost" id="no" style="flex:1">Cancel</button><button class="btn danger" id="yes" style="flex:1">Remove</button></div>`);
+    $('#no').onclick = () => editKid(id);
+    $('#yes').onclick = () => { S.profiles = S.profiles.filter(x => x.id !== id); S.family = S.family.filter(m => m.pid !== id); save(); render(); openDash(); };
+  });
+  $('#kSave').onclick = () => {
+    const name = $('#kn').value.trim(), raw = +$('#kaN').value;
+    if (!name) return $('#err').textContent = 'Please enter a name.';
+    if (raw < 4) return $('#err').textContent = 'The youngest age you can set is 4.';
+    const emoji = $('#ke .on')?.textContent || d.emoji, a = age(), limit = +$('#kl').value;
+    if (k) Object.assign(k, {name, emoji, age: a, limit, bots});
+    else { const n = newProfile('child', name, emoji, a); n.limit = limit; n.bots = bots; S.profiles.push(n); }
+    save(); render(); openDash();
+  };
+}
+
+function openSettings() {
+  const p = me(), o = p.role === 'owner';
+  openModal(`<h2>⚙️ Settings</h2>
+    ${o ? `<div class="field"><label>Your name</label><input id="sn" maxlength="20" value="${esc(p.name)}"></div>` : `<p class="muted">Hi ${esc(p.name)}! Ask a parent to change your name or age.</p>`}
+    <div class="field"><label>Avatar</label><div class="emojis" id="se">${EMOJIS.map(e => `<button class="${e === p.emoji ? 'on' : ''}">${e}</button>`).join('')}</div></div>
+    <div class="field"><label>Theme</label><div class="themes">${THEMES.map(([id, n, pro]) => `<button data-th="${id}" class="${p.theme === id ? 'on' : ''}">${n}${pro && !isPro() ? ' 🔒' : ''}</button>`).join('')}</div></div>
+    ${o ? `<div class="field"><label>Plan</label><p>You're on <b>${isPro() ? 'Pro' : 'Free'}</b>.</p><br>
+      ${isPro() ? '<button class="btn ghost small" id="toFree">Switch to Free</button>' : '<button class="btn small" id="toPro">⭐ Upgrade to Pro</button>'}
+      <button class="btn danger small" id="reset">Delete all data</button></div>` : ''}
+    <div class="err" id="err"></div><button class="btn" id="sSave" style="width:100%">Save</button>`);
+  let theme = p.theme;
+  document.querySelectorAll('[data-th]').forEach(el => el.onclick = () => {
+    const t = THEMES.find(x => x[0] === el.dataset.th);
+    if (t[2] && !isPro()) return $('#err').textContent = '🔒 That theme is part of Pro.';
+    theme = t[0]; document.documentElement.dataset.theme = theme;
+    document.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === el));
+  });
+  document.querySelectorAll('#se button').forEach(el => el.onclick = () => { document.querySelectorAll('#se button').forEach(x => x.classList.remove('on')); el.classList.add('on'); });
+  $('#sSave').onclick = () => {
+    if (o) { const n = $('#sn').value.trim(); if (!n) return $('#err').textContent = 'Please enter your name.'; p.name = n; }
+    p.emoji = $('#se .on')?.textContent || p.emoji; p.theme = theme; save(); closeModal(); render();
+  };
+  $('#toPro') && ($('#toPro').onclick = openUpgrade);
+  $('#toFree') && ($('#toFree').onclick = () => askPin('Switch to Free', () => {
+    S.plan = 'free'; THEMES.forEach(t => S.profiles.forEach(x => { if (t[2] && x.theme === t[0]) x.theme = 'midnight'; }));
+    save(); render(); alertModal('Switched to Free', 'Kid profiles are saved and come back if you upgrade again.');
+  }));
+  $('#reset') && ($('#reset').onclick = () => {
+    const doIt = () => {
+      openModal(`<h2>Delete everything?</h2><p class="muted">All profiles, chats and settings on this device will be deleted. This can't be undone.</p><br>
+        <div style="display:flex;gap:8px"><button class="btn ghost" id="no" style="flex:1">Cancel</button><button class="btn danger" id="yes" style="flex:1">Delete</button></div>`);
+      $('#no').onclick = closeModal;
+      $('#yes').onclick = () => { localStorage.removeItem(KEY); S = null; closeModal(); render(); };
+    };
+    isPro() ? askPin('Delete all data', doIt) : doIt();
+  });
+}
+
+/* ---------- welcome / lock ---------- */
+function renderWelcome() {
+  document.documentElement.dataset.theme = 'midnight';
+  let emoji = '😀', plan = 'free';
+  $('#root').innerHTML = `<div class="welcome"><div class="card" style="max-width:560px">
+    <div class="logo" style="padding:0 0 6px;font-size:1.8em"><span>SuperCenter</span> 💬</div>
+    <p class="muted">Chat with fun bots. Safe for the whole family.</p>
+    <div class="field"><label>What's your name?</label><input id="wn" maxlength="20" placeholder="Type your name"></div>
+    <div class="field"><label>Pick an avatar</label><div class="emojis" id="we">${EMOJIS.map(e => `<button class="${e === emoji ? 'on' : ''}">${e}</button>`).join('')}</div></div>
+    <div class="field"><label>Choose a plan</label>${PLAN_CARDS(plan)}</div>
+    <div id="wpin" style="display:none">${pinFields()}</div>
+    <div class="err" id="err"></div>
+    <button class="btn" id="wgo" style="width:100%;padding:14px">Start chatting →</button></div></div>`;
+  document.querySelectorAll('#we button').forEach(el => el.onclick = () => { emoji = el.textContent; document.querySelectorAll('#we button').forEach(x => x.classList.toggle('on', x === el)); });
+  document.querySelectorAll('.plan').forEach(el => el.onclick = () => {
+    plan = el.dataset.plan; document.querySelectorAll('.plan').forEach(x => x.classList.toggle('on', x === el));
+    $('#wpin').style.display = plan === 'pro' ? 'block' : 'none';
+  });
+  $('#wn').focus();
+  $('#wgo').onclick = () => {
+    const name = $('#wn').value.trim();
+    if (!name) return $('#err').textContent = 'Please type your name.';
+    let pin = null;
+    if (plan === 'pro') { pin = readPin($('#err')); if (!pin) return; }
+    const o = newProfile('owner', name, emoji);
+    S = {plan, pin, profiles: [o], activeId: o.id, family: []};
+    save(); render();
+    if (plan === 'pro') alertModal('🎉 Welcome to Pro!', 'Open the <b>Parent Zone</b> (bottom left) to add your kids, ages 4 to 18.');
+  };
+}
+
+function renderLock(p) {
+  $('#root').innerHTML = `<div class="lock"><div><div class="big">🌙</div><h1>Time's up for today, ${esc(p.name)}!</h1>
+    <p class="muted" style="margin:10px 0 20px">You've used all your SuperCenter time. Go play, read or rest. See you tomorrow!</p>
+    <button class="btn" id="lkMore">Parent: add 15 minutes</button> <button class="btn ghost" id="lkSw">Switch profile</button></div></div>`;
+  $('#lkMore').onclick = () => askPin('Add 15 minutes', () => { usage(p).bonus += 15; save(); render(); });
+  $('#lkSw').onclick = () => askPin('Switch profile', () => { S.activeId = owner().id; save(); render(); });
+}
+
+/* screen-time clock for kid profiles */
+setInterval(() => {
+  const p = S && me();
+  if (!p || p.role !== 'child' || !p.limit || document.hidden) return;
+  const u = usage(p); u.sec++;
+  if (u.sec % 5 === 0) save();
+  const left = timeLeft(p);
+  if (left <= 0) { save(); closeModal(); render(); return; }
+  const t = $('#timer'); if (t) t.textContent = `⏳ ${fmtLeft(left)} left`;
+}, 1000);
+
+render();
+</script>
+</body>
+</html>
