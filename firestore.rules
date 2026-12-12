@@ -1,0 +1,19 @@
+rules_version = '2';
+// Paste this into Firebase console > Firestore Database > Rules, then replace ADMIN_EMAIL with your Google email.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /visitors/{deviceId} {
+      // Only you (signed in with Google on admin.html) can see or delete the visitor list.
+      allow read, delete: if request.auth != null
+        && request.auth.token.email == 'ADMIN_EMAIL'
+        && request.auth.token.email_verified == true;
+
+      // Anyone using the site can write their own small visitor record, nothing else.
+      allow create, update: if request.resource.data.keys().hasOnly(['name', 'plan', 'kids', 'device', 'lang', 'lastSeen', 'firstSeen', 'visits'])
+        && (request.resource.data.name == null || (request.resource.data.name is string && request.resource.data.name.size() <= 20))
+        && (request.resource.data.plan == null || request.resource.data.plan in ['free', 'pro'])
+        && request.resource.data.kids is int && request.resource.data.kids <= 6
+        && request.resource.data.lastSeen == request.time;
+    }
+  }
+}

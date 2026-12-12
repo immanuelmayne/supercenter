@@ -132,6 +132,7 @@ input:focus,select:focus{border-color:var(--accent)}
 </head>
 <body>
 <div id="root"></div>
+<script src="config.js"></script>
 <div class="modal" id="modal"><div class="card" id="card"></div></div>
 
 <script>
@@ -164,7 +165,39 @@ const clampAge = n => Math.min(18, Math.max(4, Math.round(+n || 4)));
 
 let S = null;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const save = () => { localStorage.setItem(KEY, JSON.stringify(S)); track(); };
+
+/* ---------- visitor log (server) ----------
+   Sends ONLY the account owner's name, plan, number of kid profiles, device type and visit times.
+   Kids' names, ages and chats never leave this device. Off until config.js has a Firebase config. */
+const DEVICE = localStorage.getItem('supercenter_device') || (() => { const d = uid() + uid(); localStorage.setItem('supercenter_device', d); return d; })();
+let fbP = null, lastKey = '', trackTimer = null;
+function loadFb() {
+  return fbP ||= (async () => {
+    const V = 'https://www.gstatic.com/firebasejs/10.12.2/';
+    const [{initializeApp}, fs] = await Promise.all([import(V + 'firebase-app.js'), import(V + 'firebase-firestore.js')]);
+    return {...fs, db: fs.getFirestore(initializeApp(window.SC_FIREBASE))};
+  })();
+}
+function deviceType() { const u = navigator.userAgent; return /iPad|Tablet/i.test(u) ? 'Tablet' : /Mobi|Android|iPhone/i.test(u) ? 'Phone' : 'Computer'; }
+function track() {
+  if (!window.SC_FIREBASE) return;
+  clearTimeout(trackTimer);
+  trackTimer = setTimeout(async () => {
+    const o = S && owner();
+    const data = {name: o ? o.name : null, plan: S ? S.plan : null, kids: S ? kids().length : 0, device: deviceType(), lang: (navigator.language || '').slice(0, 10)};
+    const key = JSON.stringify(data);
+    if (key === lastKey) return;
+    const firstThisVisit = !lastKey; lastKey = key;
+    try {
+      const fb = await loadFb();
+      const extra = {};
+      if (firstThisVisit) extra.visits = fb.increment(1);
+      if (!localStorage.getItem('supercenter_seen')) { extra.firstSeen = fb.serverTimestamp(); localStorage.setItem('supercenter_seen', '1'); }
+      await fb.setDoc(fb.doc(fb.db, 'visitors', DEVICE), {...data, ...extra, lastSeen: fb.serverTimestamp()}, {merge: true});
+    } catch (e) { lastKey = ''; console.warn('Visitor log failed', e); }
+  }, 1200);
+}
 const me = () => S && S.profiles.find(p => p.id === S.activeId);
 const owner = () => S.profiles.find(p => p.role === 'owner');
 const kids = () => S.profiles.filter(p => p.role === 'child');
@@ -735,7 +768,8 @@ function renderWelcome() {
     <div class="field"><label>Choose a plan</label>${PLAN_CARDS(plan)}</div>
     <div id="wpin" style="display:none">${pinFields()}</div>
     <div class="err" id="err"></div>
-    <button class="btn" id="wgo" style="width:100%;padding:14px">Start chatting →</button></div></div>`;
+    <button class="btn" id="wgo" style="width:100%;padding:14px">Start chatting →</button>
+    <p class="note">🔒 Privacy: the name you type here, your plan and when you visit are shared with the SuperCenter owner. Kids' names, ages and chats stay on this device.</p></div></div>`;
   document.querySelectorAll('#we button').forEach(el => el.onclick = () => { emoji = el.textContent; document.querySelectorAll('#we button').forEach(x => x.classList.toggle('on', x === el)); });
   document.querySelectorAll('.plan').forEach(el => el.onclick = () => {
     plan = el.dataset.plan; document.querySelectorAll('.plan').forEach(x => x.classList.toggle('on', x === el));
@@ -774,6 +808,7 @@ setInterval(() => {
 }, 1000);
 
 render();
+track();
 </script>
 </body>
 </html>

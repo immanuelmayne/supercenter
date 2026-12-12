@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SuperCenter · Visitors</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;scrollbar-width:thin;scrollbar-color:#7c5cff transparent}
+::-webkit-scrollbar{width:4px;height:4px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:#7c5cff;border-radius:4px}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#000;color:#f2f2f2;padding:24px;font-size:15px}
+h1{font-size:1.6em;margin-bottom:4px}
+h1 span{background:linear-gradient(90deg,#7c5cff,#22d3ee);-webkit-background-clip:text;background-clip:text;color:transparent}
+.muted{color:#8a8a8a}
+.btn{background:#7c5cff;color:#fff;border:none;padding:10px 16px;border-radius:12px;font:inherit;font-weight:600;cursor:pointer}
+.btn.ghost{background:#161616;border:1px solid #262626}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:18px}
+.stat{background:#0a0a0a;border:1px solid #262626;border-radius:14px;padding:14px}
+.stat b{display:block;font-size:1.8em}
+.wrap{overflow-x:auto;background:#0a0a0a;border:1px solid #262626;border-radius:14px}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #1c1c1c}
+th{color:#8a8a8a;font-size:.8em;text-transform:uppercase;letter-spacing:1px}
+.badge{font-size:.75em;font-weight:700;padding:2px 8px;border-radius:20px;background:#161616;color:#8a8a8a}
+.badge.pro{background:linear-gradient(90deg,#7c5cff,#22d3ee);color:#fff}
+.msg{background:#0a0a0a;border:1px solid #262626;border-radius:14px;padding:20px;max-width:560px}
+input{font:inherit;background:#161616;color:#f2f2f2;border:1px solid #262626;border-radius:10px;padding:9px 12px;width:240px}
+</style>
+</head>
+<body>
+<div class="top">
+  <div><h1><span>SuperCenter</span> visitors</h1><p class="muted" id="sub">Only you can see this page's data.</p></div>
+  <div id="acct"></div>
+</div>
+<div id="out"></div>
+<script src="config.js"></script>
+<script type="module">
+const out = document.getElementById('out'), acct = document.getElementById('acct');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+if (!window.SC_FIREBASE) {
+  out.innerHTML = '<div class="msg"><b>The server isn\'t connected yet.</b><p class="muted" style="margin-top:6px">Add your Firebase config to config.js to turn it on.</p></div>';
+} else {
+  const V = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  const {initializeApp} = await import(V + 'firebase-app.js');
+  const A = await import(V + 'firebase-auth.js');
+  const F = await import(V + 'firebase-firestore.js');
+  const app = initializeApp(window.SC_FIREBASE), auth = A.getAuth(app), db = F.getFirestore(app);
+  let rows = [], q = '';
+
+  A.onAuthStateChanged(auth, user => {
+    if (!user) {
+      acct.innerHTML = '';
+      out.innerHTML = '<div class="msg"><p style="margin-bottom:12px">Sign in with the Google account you put in the security rules.</p><button class="btn" id="in">Sign in with Google</button></div>';
+      document.getElementById('in').onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider());
+      return;
+    }
+    acct.innerHTML = `<span class="muted">${esc(user.email)}</span> <button class="btn ghost" id="out">Sign out</button>`;
+    document.getElementById('out').onclick = () => A.signOut(auth);
+    out.innerHTML = '<p class="muted">Loading…</p>';
+    F.onSnapshot(F.query(F.collection(db, 'visitors'), F.orderBy('lastSeen', 'desc')), snap => {
+      rows = snap.docs.map(d => ({id: d.id, ...d.data()}));
+      draw();
+    }, err => {
+      out.innerHTML = `<div class="msg"><b>Can't load visitors.</b><p class="muted" style="margin-top:6px">${err.code === 'permission-denied' ? 'This Google account isn\'t the admin in firestore.rules.' : esc(err.message)}</p></div>`;
+    });
+  });
+
+  const when = t => t ? t.toDate().toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) : '—';
+  function draw() {
+    const now = Date.now(), day = 864e5;
+    const seen = ms => rows.filter(r => r.lastSeen && now - r.lastSeen.toMillis() < ms).length;
+    const list = rows.filter(r => !q || (r.name || 'not signed up').toLowerCase().includes(q));
+    out.innerHTML = `
+      <div class="stats">
+        <div class="stat"><b>${rows.length}</b><span class="muted">All visitors</span></div>
+        <div class="stat"><b>${seen(day)}</b><span class="muted">Last 24 hours</span></div>
+        <div class="stat"><b>${seen(7 * day)}</b><span class="muted">Last 7 days</span></div>
+        <div class="stat"><b>${rows.filter(r => r.name).length}</b><span class="muted">Signed up</span></div>
+        <div class="stat"><b>${rows.filter(r => r.plan === 'pro').length}</b><span class="muted">On Pro</span></div>
+        <div class="stat"><b>${rows.reduce((a, r) => a + (r.kids || 0), 0)}</b><span class="muted">Kid profiles</span></div>
+      </div>
+      <p style="margin-bottom:10px"><input id="q" placeholder="Search names…" value="${esc(q)}"></p>
+      <div class="wrap"><table>
+        <tr><th>Name</th><th>Plan</th><th>Kids</th><th>Visits</th><th>Device</th><th>Last seen</th><th>First seen</th></tr>
+        ${list.map(r => `<tr><td>${r.name ? `<b>${esc(r.name)}</b>` : '<span class="muted">Not signed up</span>'}</td>
+          <td>${r.plan ? `<span class="badge ${r.plan === 'pro' ? 'pro' : ''}">${r.plan.toUpperCase()}</span>` : '—'}</td>
+          <td>${r.kids || 0}</td><td>${r.visits || 1}</td><td>${esc(r.device)} <span class="muted">${esc(r.lang)}</span></td>
+          <td>${when(r.lastSeen)}</td><td>${when(r.firstSeen)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No visitors yet.</td></tr>'}
+      </table></div>`;
+    const inp = document.getElementById('q');
+    inp.oninput = () => { q = inp.value.toLowerCase(); draw(); const i = document.getElementById('q'); i.focus(); i.setSelectionRange(q.length, q.length); };
+  }
+}
+</script>
+</body>
+</html>
