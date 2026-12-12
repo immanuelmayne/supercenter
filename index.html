@@ -8,6 +8,8 @@
 <style>
 :root,[data-theme=midnight]{--bg:#0f1020;--panel:#17182e;--panel2:#1f2140;--text:#eceefe;--muted:#9aa0c8;--accent:#7c5cff;--accent2:#22d3ee;--bot:#262949;--border:#2b2e55}
 [data-theme=light]{--bg:#f4f5fb;--panel:#fff;--panel2:#eef0f8;--text:#1c1d33;--muted:#6b6f8f;--accent:#6a4dff;--accent2:#0ea5b7;--bot:#eceefa;--border:#dfe2f0}
+[data-theme=black]{--bg:#000;--panel:#0a0a0a;--panel2:#161616;--text:#f2f2f2;--muted:#8a8a8a;--accent:#7c5cff;--accent2:#22d3ee;--bot:#1c1c1c;--border:#262626}
+.mode{width:36px;height:36px;border-radius:50%;background:var(--panel2);border:1px solid var(--border);font-size:17px;flex:none}
 [data-theme=ocean]{--bg:#06172a;--panel:#0b2340;--panel2:#10305a;--text:#e6f4ff;--muted:#8fb3d1;--accent:#0ea5e9;--accent2:#34d399;--bot:#133a66;--border:#1b4572}
 [data-theme=sunset]{--bg:#1f0f1a;--panel:#2b1424;--panel2:#3a1a30;--text:#ffeef4;--muted:#d9a3b8;--accent:#ff6b6b;--accent2:#ffb347;--bot:#45203a;--border:#4d2340}
 [data-theme=forest]{--bg:#0d1a12;--panel:#13251a;--panel2:#1a3324;--text:#e8f8ec;--muted:#9cc5a8;--accent:#22c55e;--accent2:#facc15;--bot:#1f3d2b;--border:#24432f}
@@ -136,7 +138,7 @@ input:focus,select:focus{border-color:var(--accent)}
 const KEY = 'supercenter_v1';
 const EMOJIS = ['😀','😎','🦊','🐼','🐱','🐶','🦄','🐸','🐯','🐙','👾','⭐','🌈','⚽','🎮','🎨'];
 const COLORS = ['#7c5cff','#22c55e','#f59e0b','#ef4444','#0ea5e9','#ec4899','#14b8a6','#a855f7'];
-const THEMES = [['midnight','🌙 Midnight',false],['light','☀️ Light',false],['ocean','🌊 Ocean',true],['sunset','🌅 Sunset',true],['forest','🌲 Forest',true]];
+const THEMES = [['light','☀️ Light',false],['black','⚫ Black',false],['midnight','🌙 Midnight',false],['ocean','🌊 Ocean',true],['sunset','🌅 Sunset',true],['forest','🌲 Forest',true]];
 const LIMITS = [0,15,30,45,60,90,120,180];
 const MAX_KIDS = 6;
 
@@ -439,6 +441,7 @@ function render() {
         <div class="who"><b>${esc(p.name)}</b>
           <span class="badge ${isPro() ? 'pro' : ''}">${isPro() ? 'PRO' : 'FREE'}</span>
           ${p.role === 'child' ? `<span class="badge kid">🛡️ ${GROUP_LABEL[group(p)]}</span>` : ''}</div>
+        <button class="mode" id="modeBtn" title="${p.theme === 'light' ? 'Black mode' : 'Light mode'}">${p.theme === 'light' ? '🌙' : '☀️'}</button>
         ${isPro() ? '<button class="btn ghost small" id="switchBtn2">Switch</button>' : ''}
       </div>
       <div class="list">
@@ -505,6 +508,7 @@ function bind() {
   $('#backBtn').onclick = () => { mobileChat = false; render(); };
   $('#switchBtn').onclick = () => isPro() ? openSwitcher() : openSettings();
   $('#switchBtn2') && ($('#switchBtn2').onclick = openSwitcher);
+  $('#modeBtn').onclick = () => { const p = me(); p.theme = p.theme === 'light' ? 'black' : 'light'; save(); render(); };
   $('#setBtn').onclick = openSettings;
   $('#upBtn') && ($('#upBtn').onclick = openUpgrade);
   $('#dashBtn') && ($('#dashBtn').onclick = openDash);
@@ -576,9 +580,9 @@ function readPin(errEl) {
 const PLAN_CARDS = sel => `
   <div class="plans">
     <button class="plan ${sel === 'free' ? 'on' : ''}" data-plan="free"><h3>Free</h3><div class="price">$0</div>
-      <ul><li>4 bots: Buddy, Jokester, Quizzy, Mathy</li><li>1 profile</li><li>2 themes</li></ul></button>
+      <ul><li>4 bots: Buddy, Jokester, Quizzy, Mathy</li><li>1 profile</li><li>Light, Black & Midnight modes</li></ul></button>
     <button class="plan ${sel === 'pro' ? 'on' : ''}" data-plan="pro"><h3>Pro <span class="badge pro">FAMILY</span></h3><div class="price">$4.99<small class="muted">/mo</small></div>
-      <ul><li>All 8 bots</li><li>Up to ${MAX_KIDS} kid profiles, ages 4–18</li><li>Parent Zone: PIN, time limits, bot controls</li><li>Safety filter & private-info blocker</li><li>Family Chat</li><li>5 themes</li></ul></button>
+      <ul><li>All 8 bots</li><li>Up to ${MAX_KIDS} kid profiles, ages 4–18</li><li>Parent Zone: PIN, time limits, bot controls</li><li>Safety filter & private-info blocker</li><li>Family Chat</li><li>6 themes</li></ul></button>
   </div>
   <p class="note">Demo app: Pro is free to try here. No payment is taken and no card details are asked for.</p>`;
 
