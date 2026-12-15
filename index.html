@@ -800,6 +800,8 @@ function renderLock(p) {
 setInterval(() => {
   const p = S && me();
   if (!p || p.role !== 'child' || !p.limit || document.hidden) return;
+  // Already out of time: show the lock screen once, then leave it alone so the parent can type the PIN.
+  if (timeLeft(p) <= 0) { if (!$('.lock')) { save(); closeModal(); render(); } return; }
   const u = usage(p); u.sec++;
   if (u.sec % 5 === 0) save();
   const left = timeLeft(p);
