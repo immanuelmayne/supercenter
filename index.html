@@ -128,6 +128,27 @@ input:focus,select:focus{border-color:var(--accent)}
 .tile .av{width:54px;height:54px;font-size:30px}
 .tile b{font-size:.9em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile.on,.tile:hover{border-color:var(--accent)}
+.callpane{flex:1;overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:14px}
+.box{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px}
+.code{font-size:2.1em;font-weight:800;letter-spacing:4px;font-family:ui-monospace,Consolas,monospace;margin:4px 0 8px}
+.dial{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.dial input{flex:1;min-width:140px}
+.crow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
+.crow:last-child{border-bottom:none}.crow .t{flex:1;min-width:0}
+.callui{position:fixed;inset:0;z-index:60;background:radial-gradient(circle at 50% 30%,#2a2160,#05050c);color:#fff;display:flex;align-items:center;justify-content:center}
+.callui video.remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.callui:not(.vid) video.remote,.callui.vid:not(.live) video.remote{opacity:0}
+.callui video.local{position:absolute;right:16px;top:16px;width:28%;max-width:200px;border-radius:14px;border:2px solid #fff4;z-index:2;transform:scaleX(-1)}
+.callui .info{position:relative;z-index:2;text-align:center}
+.callui.vid.live .info{position:absolute;top:16px;left:16px;text-align:left;text-shadow:0 1px 4px #000}
+.callui.vid.live .info .big{display:none}
+.callui .big{width:110px;height:110px;font-size:52px;margin:0 auto 14px;background:#7c5cff55;animation:pulse 1.6s infinite}
+.callui.live .big{animation:none}
+.cstate{opacity:.85;margin-top:4px}
+.callbar{position:absolute;bottom:34px;left:0;right:0;display:flex;justify-content:center;gap:18px;z-index:2}
+.cbtn{width:62px;height:62px;border-radius:50%;font-size:24px;background:#ffffff26;color:#fff;flex:none}
+.cbtn.red{background:#e5484d}.cbtn.green{background:#22c55e;animation:pulse 1.6s infinite}.cbtn.off{background:#fff;color:#000}
+.cbtn.sm{width:40px;height:40px;font-size:17px;background:var(--panel2);border:1px solid var(--border)}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 #7c5cff99}50%{box-shadow:0 0 0 20px #7c5cff00}}
 .pindots{display:flex;justify-content:center;gap:16px;margin:18px 0 6px}
 .pindots i{width:18px;height:18px;border-radius:50%;border:2px solid var(--accent);transition:.15s}
 .pindots i.on{background:var(--accent);transform:scale(1.1)}
@@ -155,6 +176,7 @@ input:focus,select:focus{border-color:var(--accent)}
 <div id="root"></div>
 <script src="config.js"></script>
 <div class="modal" id="modal"><div class="card" id="card"></div></div>
+<div id="callLayer"></div>
 
 <script>
 const KEY = 'supercenter_v1';
@@ -465,6 +487,214 @@ function chatOf(p, id) {
   return p.chats[id];
 }
 
+/* ---------- calls (voice + video, peer-to-peer via PeerJS) ----------
+   Every profile gets a call code. Kids can only call, and be called by, contacts a parent added. */
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const genCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), n => CODE_CHARS[n % CODE_CHARS.length]).join('');
+const fmtCode = c => c.slice(0, 3) + '-' + c.slice(3);
+const normCode = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '');
+const validCode = c => /^[A-HJKMNP-Z2-9]{6}$/.test(c);
+const peerId = c => 'supercenter-v1-' + c.toLowerCase();
+const codeOfPeer = id => normCode(String(id).replace('supercenter-v1-', ''));
+function callCode(p) { if (!p.code) { p.code = genCode(); save(); } return p.code; }
+const contacts = p => p.contacts ||= [];
+const contactOf = (p, c) => contacts(p).find(x => x.code === c);
+const callsAllowed = p => p.role === 'owner' || (isPro() && p.callsOn !== false);
+const fmtDur = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+let peer = null, peerCode = null, peerState = 'off', call = null, incoming = null, localStream = null;
+let callMeta = null, callT0 = 0, callTimer = null, tone = null, ringTimeout = null, actx = null;
+
+function loadPeerLib() {
+  if (window.Peer) return Promise.resolve();
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+}
+const PEER_TEXT = {off: 'Offline', connecting: 'Connecting…', online: '🟢 Online, ready for calls', error: '⚠️ Can\'t reach the call service', taken: '⚠️ Calls are open in another tab'};
+function updatePeerState(s) { peerState = s; const e = $('#peerState'); if (e) e.textContent = PEER_TEXT[s]; }
+function ensurePeer() {
+  const p = me();
+  if (!p || !signedIn() || !callsAllowed(p)) return stopPeer();
+  const code = callCode(p);
+  if (peerCode === code) return;
+  stopPeer(); peerCode = code; updatePeerState('connecting');
+  loadPeerLib().then(() => {
+    if (peerCode !== code) return;
+    peer = new Peer(peerId(code));
+    peer.on('open', () => updatePeerState('online'));
+    peer.on('call', onIncoming);
+    peer.on('connection', dc => dc.on('data', d => onSignal(codeOfPeer(dc.peer), d)));
+    peer.on('disconnected', () => { if (peer && !peer.destroyed) { updatePeerState('connecting'); try { peer.reconnect(); } catch (e) {} } });
+    peer.on('error', e => {
+      if (e.type === 'peer-unavailable') { if (callMeta && callMeta.dir === 'out' && !callT0) { setCallState('Nobody is online with that code right now.'); setTimeout(() => endCall(false), 2200); } return; }
+      updatePeerState(e.type === 'unavailable-id' ? 'taken' : 'error');
+    });
+  }).catch(() => updatePeerState('error'));
+}
+function stopPeer() { endCall(false, false); if (peer) { try { peer.destroy(); } catch (e) {} peer = null; } peerCode = null; peerState = 'off'; }
+function sendSignal(code, t) {
+  if (!peer || peer.destroyed) return;
+  try { const dc = peer.connect(peerId(code)); dc.on('open', () => { dc.send({t}); setTimeout(() => dc.close(), 1500); }); } catch (e) {}
+}
+function onSignal(code, d) {
+  if (!d || !callMeta || callMeta.code !== code) return;
+  if (d.t === 'decline' && callMeta.dir === 'out' && !callT0) { setCallState('Can\'t take your call right now'); setTimeout(() => endCall(false), 1500); }
+  if (d.t === 'cancel' || d.t === 'end') endCall(false);
+}
+
+function beep(f, ms) {
+  try { actx ||= new AudioContext(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.value = .08; o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + ms / 1000); } catch (e) {}
+}
+function startTone(kind) {
+  stopTone();
+  const play = kind === 'ring' ? () => { beep(880, 180); setTimeout(() => beep(660, 180), 250); } : () => beep(440, 900);
+  play(); tone = setInterval(play, kind === 'ring' ? 2000 : 3000);
+}
+function stopTone() { clearInterval(tone); tone = null; }
+const setCallState = t => { const e = $('#cstate'); if (e) e.textContent = t; };
+
+function logCall(p, entry) {
+  (p.calls ||= []).unshift({...entry, t: Date.now()});
+  p.calls.length = Math.min(p.calls.length, 30);
+  save(); if (cur === 'calls') render();
+}
+
+function showCallUI(o) {
+  callMeta = o;
+  $('#callLayer').innerHTML = `<div class="callui ${o.video ? 'vid' : ''}" id="callUI">
+    <video class="remote" id="rv" autoplay playsinline ${o.video ? '' : 'style="opacity:0"'}></video>
+    ${o.video && !o.incoming ? '<video class="local" id="lv" autoplay playsinline muted></video>' : ''}
+    <div class="info"><div class="av big">${o.video ? '🎥' : '📞'}</div><h2>${esc(o.name)}</h2>
+      <p id="cstate" class="cstate">${esc(o.state)}</p><small style="opacity:.6">${fmtCode(o.code)}</small></div>
+    <div class="callbar">${o.incoming
+      ? `<button class="cbtn red" id="cDecline" aria-label="Decline">✖</button><button class="cbtn green" id="cAccept" aria-label="Accept">${o.video ? '🎥' : '📞'}</button>`
+      : `<button class="cbtn" id="cMute" aria-label="Mute">🎤</button>${o.video ? '<button class="cbtn" id="cCam" aria-label="Turn camera off">📷</button>' : ''}<button class="cbtn red" id="cEnd" aria-label="Hang up">✖</button>`}</div></div>`;
+  if (localStream && $('#lv')) $('#lv').srcObject = localStream;
+  $('#cEnd') && ($('#cEnd').onclick = () => endCall());
+  $('#cDecline') && ($('#cDecline').onclick = () => endCall());
+  $('#cAccept') && ($('#cAccept').onclick = acceptCall);
+  $('#cMute') && ($('#cMute').onclick = e => { const t = localStream?.getAudioTracks()[0]; if (!t) return; t.enabled = !t.enabled; e.currentTarget.classList.toggle('off', !t.enabled); e.currentTarget.textContent = t.enabled ? '🎤' : '🔇'; });
+  $('#cCam') && ($('#cCam').onclick = e => { const t = localStream?.getVideoTracks()[0]; if (!t) return; t.enabled = !t.enabled; e.currentTarget.classList.toggle('off', !t.enabled); });
+}
+function onRemoteStream(s) {
+  if (callT0) return;
+  stopTone(); clearTimeout(ringTimeout);
+  if ($('#rv')) $('#rv').srcObject = s;
+  $('#callUI')?.classList.add('live');
+  callT0 = Date.now(); setCallState('0:00');
+  callTimer = setInterval(() => setCallState(fmtDur((Date.now() - callT0) / 1000)), 1000);
+}
+async function getMedia(video) {
+  try { localStream = await navigator.mediaDevices.getUserMedia({audio: true, video}); return true; }
+  catch (e) { alertModal('🎤 Allow ' + (video ? 'microphone and camera' : 'microphone'), `SuperCenter needs your ${video ? 'microphone and camera' : 'microphone'} for calls. Allow it in your browser's permission settings and try again.`); return false; }
+}
+async function startCall(raw, video) {
+  const p = me(), code = normCode(raw), ct = contactOf(p, code);
+  if (!validCode(code)) return alertModal('Hmm 🤔', 'That doesn\'t look like a call code. Codes look like ABC-234.');
+  if (code === callCode(p)) return alertModal('That\'s you!', 'That\'s your own call code.');
+  if (p.role === 'child' && !ct) return alertModal('🛡️ Contacts only', 'You can only call people your parent added to your contacts.');
+  if (peerState !== 'online') return alertModal('Not connected', peerState === 'taken' ? 'Calls are open in another tab or window. Close it and try again.' : 'Still connecting to the call service. Try again in a moment.');
+  if (call || incoming) return;
+  if (!await getMedia(video)) return;
+  showCallUI({name: ct ? ct.name : fmtCode(code), code, video, state: 'Calling…', dir: 'out'});
+  call = peer.call(peerId(code), localStream, {metadata: {name: p.name, video}});
+  if (!call) return endCall(false);
+  startTone('back');
+  call.on('stream', onRemoteStream);
+  call.on('close', () => endCall(false));
+  call.on('error', () => endCall(false));
+  ringTimeout = setTimeout(() => { setCallState('No answer'); setTimeout(() => endCall(), 1200); }, 30000);
+}
+function onIncoming(c) {
+  const p = me(), code = codeOfPeer(c.peer), ct = p && contactOf(p, code), video = !!(c.metadata && c.metadata.video);
+  const decline = () => { sendSignal(code, 'decline'); setTimeout(() => { try { c.close(); } catch (e) {} }, 300); };
+  if (!p || !signedIn() || !callsAllowed(p) || timeLeft(p) <= 0) return decline();
+  if (p.role === 'child' && !ct) {   // unknown caller to a kid: blocked, and the parent can see it
+    decline(); p.stats.blockedCalls = (p.stats.blockedCalls || 0) + 1;
+    return logCall(p, {code, name: 'Unknown caller', dir: 'in', blocked: true, video, dur: 0});
+  }
+  if (call || incoming) { decline(); return logCall(p, {code, name: ct ? ct.name : 'Unknown caller', dir: 'in', missed: true, video, dur: 0}); }
+  incoming = c;
+  const name = ct ? ct.name : (c.metadata && c.metadata.name ? String(c.metadata.name).slice(0, 20) + ' · not in contacts' : 'Unknown caller');
+  showCallUI({name, code, video, state: video ? 'Incoming video call…' : 'Incoming call…', dir: 'in', incoming: true});
+  startTone('ring');
+  c.on('close', () => endCall(false));
+  ringTimeout = setTimeout(() => endCall(), 30000);
+}
+async function acceptCall() {
+  stopTone(); clearTimeout(ringTimeout);
+  const c = incoming;
+  if (!c || !await getMedia(callMeta.video)) return endCall();
+  incoming = null; call = c;
+  showCallUI({...callMeta, incoming: false, state: 'Connecting…'});
+  c.answer(localStream);
+  c.on('stream', onRemoteStream);
+}
+// notify: tell the other side (decline / cancel / end). log: add to recent calls.
+function endCall(notify = true, log = true) {
+  stopTone(); clearTimeout(ringTimeout); clearInterval(callTimer);
+  const c = call || incoming, m = callMeta;
+  call = incoming = null; callMeta = null;
+  if (m && notify) sendSignal(m.code, !callT0 ? (m.dir === 'in' ? 'decline' : 'cancel') : 'end');
+  if (c) setTimeout(() => { try { c.close(); } catch (e) {} }, 300);
+  if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+  const dur = callT0 ? Math.round((Date.now() - callT0) / 1000) : 0; callT0 = 0;
+  $('#callLayer').innerHTML = '';
+  const p = me();
+  if (m && log && p) logCall(p, {code: m.code, name: m.name, dir: m.dir, video: m.video, dur, missed: !dur});
+}
+
+function addContact(p) {
+  openModal(`<h2>➕ Add contact</h2><p class="muted">${p.role === 'child' ? `Approve someone ${esc(p.name)} can call and be called by.` : 'Save someone\'s call code.'}</p>
+    <div class="field"><label>Name</label><input id="cn" maxlength="20" placeholder="e.g. Grandma"></div>
+    <div class="field"><label>Call code</label><input id="cc" maxlength="8" placeholder="ABC-234" style="text-transform:uppercase;letter-spacing:2px"></div>
+    <div class="err" id="err"></div><button class="btn" id="cs" style="width:100%">Save contact</button>`);
+  $('#cn').focus();
+  $('#cs').onclick = () => {
+    const name = $('#cn').value.trim(), code = normCode($('#cc').value);
+    if (!name) return $('#err').textContent = 'Please type a name.';
+    if (!validCode(code)) return $('#err').textContent = 'Codes look like ABC-234 (letters and numbers).';
+    if (code === callCode(p)) return $('#err').textContent = 'That\'s this profile\'s own code.';
+    if (contactOf(p, code)) return $('#err').textContent = 'That code is already a contact.';
+    contacts(p).push({name, code}); save(); closeModal(); render();
+  };
+}
+
+function renderCalls(p, left) {
+  const code = callCode(p), kid = p.role === 'child';
+  const head = `<div class="head"><button class="back" id="backBtn">‹</button><div class="av" style="background:#22c55e22">📞</div>
+    <div class="t"><b>Calls</b><br><small id="peerState">${callsAllowed(p) ? PEER_TEXT[peerState] : 'Off'}</small></div>
+    ${left !== Infinity ? `<span class="timer" id="timer">⏳ ${fmtLeft(left)} left</span>` : ''}</div>`;
+  if (!callsAllowed(p)) return head + '<div class="callpane"><div class="box">📵 Calls are turned off by your parent.</div></div>';
+  const icon = c => c.blocked ? '🛡️' : c.missed ? (c.dir === 'in' ? '❌' : '↗️') : c.dir === 'in' ? '↙️' : '↗️';
+  const what = c => c.blocked ? 'Blocked, not a contact' : c.missed ? (c.dir === 'in' ? 'Missed' : 'No answer') : fmtDur(c.dur);
+  return head + `<div class="callpane">
+    <div class="box"><small class="muted">${kid ? 'MY KID CALL CODE' : 'YOUR CALL CODE'}</small><div class="code">${fmtCode(code)}</div>
+      <button class="btn ghost small" id="copyCode">📋 Copy</button>
+      <p class="note">${kid ? '🛡️ Kid-safe calls: only contacts your parent added can call you, and you can only call them.' : 'Share your code with people you want to call you. Anyone with it can ring you, so only give it to people you know.'}</p></div>
+    ${kid ? '' : `<div class="box"><b>Call a code</b><div class="dial"><input id="dial" maxlength="8" placeholder="ABC-234" style="text-transform:uppercase;letter-spacing:2px">
+      <button class="btn" data-dial="0">📞 Voice</button><button class="btn" data-dial="1">🎥 Video</button></div></div>`}
+    <div class="box"><div style="display:flex;justify-content:space-between;align-items:center"><b>${kid ? 'My approved contacts' : 'Contacts'}</b>
+      <button class="btn ghost small" id="addC">+ Add${kid ? ' (parent)' : ''}</button></div>
+      ${contacts(p).length ? contacts(p).map((c, i) => `<div class="crow"><div class="av" style="background:#7c5cff22">👤</div>
+        <div class="t"><b>${esc(c.name)}</b><br><small class="muted">${fmtCode(c.code)}</small></div>
+        <button class="cbtn sm" data-call="${c.code}" data-v="0" aria-label="Voice call ${esc(c.name)}">📞</button>
+        <button class="cbtn sm" data-call="${c.code}" data-v="1" aria-label="Video call ${esc(c.name)}">🎥</button>
+        <button class="link" data-rm="${i}" aria-label="Remove ${esc(c.name)}">✕</button></div>`).join('')
+        : `<p class="muted" style="margin-top:8px">${kid ? 'No contacts yet. Ask a parent to add family and friends.' : 'No contacts yet.'}</p>`}</div>
+    <div class="box"><b>Recent calls</b>${(p.calls || []).length ? p.calls.map(c => `<div class="crow"><span style="font-size:20px">${icon(c)}</span>
+      <div class="t"><b>${esc(c.name)}</b> ${c.video ? '🎥' : ''}<br><small class="muted">${what(c)} · ${new Date(c.t).toLocaleString([], {dateStyle: 'short', timeStyle: 'short'})}</small></div></div>`).join('')
+      : '<p class="muted" style="margin-top:8px">No calls yet.</p>'}</div>
+  </div>`;
+}
+function bindCalls(p) {
+  $('#copyCode') && ($('#copyCode').onclick = e => { navigator.clipboard?.writeText(fmtCode(callCode(p))); e.currentTarget.textContent = '✓ Copied'; });
+  document.querySelectorAll('[data-dial]').forEach(b => b.onclick = () => startCall($('#dial').value, b.dataset.dial === '1'));
+  document.querySelectorAll('[data-call]').forEach(b => b.onclick = () => startCall(b.dataset.call, b.dataset.v === '1'));
+  const guard = fn => p.role === 'child' ? askPin('Parent: manage contacts', fn) : fn();
+  $('#addC') && ($('#addC').onclick = () => guard(() => addContact(p)));
+  document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => guard(() => { contacts(p).splice(+b.dataset.rm, 1); save(); render(); }));
+}
+
 /* ---------- render ---------- */
 function render() {
   if (!S) return renderAuth('create');
@@ -473,9 +703,10 @@ function render() {
   const p = me();
   document.documentElement.dataset.theme = p.theme || 'midnight';
   document.body.classList.toggle('little', group(p) === 'little');
-  if (cur !== 'family' && botStatus(botById(cur), p) !== 'open') cur = 'buddy';
+  if (cur !== 'family' && cur !== 'calls' && botStatus(botById(cur), p) !== 'open') cur = 'buddy';
   if (cur === 'family' && !isPro()) cur = 'buddy';
   if (timeLeft(p) <= 0) return renderLock(p);
+  ensurePeer();
 
   const visible = BOTS.filter(b => botStatus(b, p) !== 'hidden');
   const free = visible.filter(b => !b.pro), pro = visible.filter(b => b.pro);
@@ -504,6 +735,9 @@ function render() {
         ${isPro() ? `<div class="sec">Family</div>
           <button class="item ${cur === 'family' ? 'on' : ''}" data-chat="family"><div class="av" style="background:#f59e0b22">👨‍👩‍👧</div>
           <div class="t"><b>Family Chat</b><small>${esc(last('family') || 'Message your family')}</small></div></button>` : ''}
+        <div class="sec">Calls</div>
+          <button class="item ${cur === 'calls' ? 'on' : ''}" data-chat="calls"><div class="av" style="background:#22c55e22">📞</div>
+          <div class="t"><b>Calls</b><small>${callsAllowed(p) ? 'My code: ' + fmtCode(callCode(p)) : 'Turned off by a parent'}</small></div></button>
         <div class="sec">Bots</div>${free.map(item).join('')}
         ${pro.length ? `<div class="sec">Pro bots ${isPro() ? '' : '🔒'}</div>${pro.map(item).join('')}` : ''}
       </div>
@@ -513,9 +747,10 @@ function render() {
         <button class="btn ghost" id="setBtn">⚙️ Settings</button>
       </div>
     </aside>
-    <main class="main">${renderChat(p, left)}</main>
+    <main class="main">${cur === 'calls' ? renderCalls(p, left) : renderChat(p, left)}</main>
   </div>`;
   bind();
+  if (cur === 'calls') bindCalls(p);
   const box = $('#msgs'); if (box) box.scrollTop = box.scrollHeight;
 }
 
@@ -559,7 +794,7 @@ function bind() {
     if (b && botStatus(b, me()) === 'locked') return me().role === 'owner' ? openUpgrade() : alertModal('🔒 Pro bot', 'Ask your parent about SuperCenter Pro to chat with this bot.');
     cur = id; mobileChat = true; render(); setTimeout(() => $('#msg')?.focus(), 0);
   });
-  $('#compose').onsubmit = e => { e.preventDefault(); const v = $('#msg').value; $('#msg').value = ''; send(v); };
+  $('#compose') && ($('#compose').onsubmit = e => { e.preventDefault(); const v = $('#msg').value; $('#msg').value = ''; send(v); });
   document.querySelectorAll('.chip').forEach(c => c.onclick = () => send(c.textContent));
   $('#backBtn').onclick = () => { mobileChat = false; render(); };
   $('#switchBtn').onclick = () => isPro() ? openSwitcher() : openSettings();
@@ -700,6 +935,7 @@ function openDash() {
       return `<div class="kid"><div class="av" style="background:${k.color}33">${k.emoji}</div>
         <div class="t"><b>${esc(k.name)}</b> <span class="badge">Age ${k.age}</span><br>
         <small class="muted">${GROUP_LABEL[group(k)]} · ${k.stats.msgs} messages · ${k.stats.flagged} blocked for privacy</small><br>
+        <small class="muted">📞 ${k.callsOn === false ? 'Calls off' : `Code ${fmtCode(callCode(k))} · ${contacts(k).length} contacts · ${(k.calls || []).length} calls`}${k.stats.blockedCalls ? ` · 🛡️ ${k.stats.blockedCalls} unknown callers blocked` : ''}</small><br>
         <small class="muted">Today: ${mins} min${lim ? ` of ${lim} min` : ' (no limit)'}</small>
         ${lim ? `<div class="bar"><i style="width:${Math.min(100, u.sec / (lim * 60) * 100)}%"></i></div>` : ''}</div>
         <button class="btn ghost small" data-edit="${k.id}">Edit</button></div>`;
@@ -724,6 +960,8 @@ function editKid(id) {
       <small class="muted" id="kg"></small></div>
     <div class="field"><label>Avatar</label><div class="emojis" id="ke">${EMOJIS.map(e => `<button class="${e === d.emoji ? 'on' : ''}">${e}</button>`).join('')}</div></div>
     <div class="field"><label>Daily screen time</label><select id="kl">${LIMITS.map(l => `<option value="${l}" ${l === d.limit ? 'selected' : ''}>${l ? (l >= 60 ? `${l / 60} hour${l > 60 ? 's' : ''}`.replace('1.5 hours', '1½ hours') : l + ' minutes') : 'No limit'}</option>`).join('')}</select></div>
+    <div class="field"><label>Calls</label><select id="kc"><option value="1" ${d.callsOn !== false ? 'selected' : ''}>On: only contacts I approve</option><option value="0" ${d.callsOn === false ? 'selected' : ''}>Off</option></select>
+      <small class="muted">${k ? `Kid call code: <b>${fmtCode(callCode(k))}</b>. To approve contacts, open Calls on ${esc(k.name)}'s profile and tap "+ Add (parent)".` : 'A kid call code is made when you add them.'}</small></div>
     <div class="field"><label>Bots this child can use</label><div id="kb"></div></div>
     ${k ? '<button class="btn ghost small" id="kBonus">+15 min today</button> ' : ''}
     <div class="err" id="err"></div>
@@ -759,8 +997,9 @@ function editKid(id) {
     if (!name) return $('#err').textContent = 'Please enter a name.';
     if (raw < 4) return $('#err').textContent = 'The youngest age you can set is 4.';
     const emoji = $('#ke .on')?.textContent || d.emoji, a = age(), limit = +$('#kl').value;
-    if (k) Object.assign(k, {name, emoji, age: a, limit, bots});
-    else { const n = newProfile('child', name, emoji, a); n.limit = limit; n.bots = bots; S.profiles.push(n); }
+    const callsOn = $('#kc').value === '1';
+    if (k) Object.assign(k, {name, emoji, age: a, limit, bots, callsOn});
+    else { const n = newProfile('child', name, emoji, a); Object.assign(n, {limit, bots, callsOn, code: genCode()}); S.profiles.push(n); }
     save(); render(); openDash();
   };
 }
@@ -817,7 +1056,7 @@ async function hashPw(pw, salt) {
 async function setPassword(pw) { const salt = uid() + uid(); S.auth = {...(S.auth || {}), salt, hash: await hashPw(pw, salt)}; }
 const signedIn = () => sessionStorage.getItem('sc_in') === '1' || localStorage.getItem('sc_in') === '1';
 function startSession(remember) { (remember ? localStorage : sessionStorage).setItem('sc_in', '1'); }
-function signOut() { localStorage.removeItem('sc_in'); sessionStorage.removeItem('sc_in'); typing = null; mobileChat = false; cur = 'buddy'; closeModal(); render(); }
+function signOut() { stopPeer(); localStorage.removeItem('sc_in'); sessionStorage.removeItem('sc_in'); typing = null; mobileChat = false; cur = 'buddy'; closeModal(); render(); }
 const USER_RE = /^[a-z0-9_.]{3,20}$/;
 function checkNewPw(a, b) {
   if (a.length < 6) return 'Your password needs at least 6 characters.';
@@ -971,6 +1210,7 @@ function openChangePassword() {
 }
 
 function renderLock(p) {
+  stopPeer();
   $('#root').innerHTML = `<div class="lock"><div><div class="big">🌙</div><h1>Time's up for today, ${esc(p.name)}!</h1>
     <p class="muted" style="margin:10px 0 20px">You've used all your SuperCenter time. Go play, read or rest. See you tomorrow!</p>
     <button class="btn" id="lkMore">Parent: add 15 minutes</button> <button class="btn ghost" id="lkSw">Switch profile</button></div></div>`;
