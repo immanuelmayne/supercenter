@@ -117,6 +117,17 @@ input:focus,select:focus{border-color:var(--accent)}
 .err{color:#ff6b6b;font-size:.85em;margin-top:6px;min-height:1em}
 .lock{position:fixed;inset:0;background:var(--bg);z-index:40;display:grid;place-items:center;text-align:center;padding:20px}
 .lock .big{font-size:70px}
+.card.auth{max-width:520px}
+.pw{position:relative}.pw input{padding-right:46px}
+.eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:18px;padding:4px 6px}
+.check{display:flex;align-items:center;gap:8px;font-size:.9em;margin:12px 0 4px;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+.link{color:var(--accent2);text-decoration:underline;font-size:.9em}
+.tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:14px 0 6px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:4px;width:96px;padding:12px 6px;border-radius:16px;border:2px solid var(--border);background:var(--panel2)}
+.tile .av{width:54px;height:54px;font-size:30px}
+.tile b{font-size:.9em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile.on,.tile:hover{border-color:var(--accent)}
 .pindots{display:flex;justify-content:center;gap:16px;margin:18px 0 6px}
 .pindots i{width:18px;height:18px;border-radius:50%;border:2px solid var(--accent);transition:.15s}
 .pindots i.on{background:var(--accent);transform:scale(1.1)}
@@ -456,7 +467,9 @@ function chatOf(p, id) {
 
 /* ---------- render ---------- */
 function render() {
-  if (!S) return renderWelcome();
+  if (!S) return renderAuth('create');
+  if (!S.auth || !S.auth.hash) return renderSetPassword();
+  if (!signedIn()) return renderAuth('signin');
   const p = me();
   document.documentElement.dataset.theme = p.theme || 'midnight';
   document.body.classList.toggle('little', group(p) === 'little');
@@ -760,8 +773,13 @@ function openSettings() {
     <div class="field"><label>Theme</label><div class="themes">${THEMES.map(([id, n, pro]) => `<button data-th="${id}" class="${p.theme === id ? 'on' : ''}">${n}${pro && !isPro() ? ' 🔒' : ''}</button>`).join('')}</div></div>
     ${o ? `<div class="field"><label>Plan</label><p>You're on <b>${isPro() ? 'Pro' : 'Free'}</b>.</p><br>
       ${isPro() ? '<button class="btn ghost small" id="toFree">Switch to Free</button>' : '<button class="btn small" id="toPro">⭐ Upgrade to Pro</button>'}
-      <button class="btn danger small" id="reset">Delete all data</button></div>` : ''}
-    <div class="err" id="err"></div><button class="btn" id="sSave" style="width:100%">Save</button>`);
+      <button class="btn danger small" id="reset">Delete all data</button></div>
+      <div class="field"><label>Account</label><p class="muted">Username: <b>${esc(S.auth.user)}</b></p><br>
+      <button class="btn ghost small" id="chPw">🔑 Change password</button></div>` : ''}
+    <div class="err" id="err"></div><button class="btn" id="sSave" style="width:100%">Save</button>
+    <button class="btn ghost" id="sOut" style="width:100%;margin-top:8px">🚪 Sign out</button>`);
+  $('#sOut').onclick = signOut;
+  $('#chPw') && ($('#chPw').onclick = openChangePassword);
   let theme = p.theme;
   document.querySelectorAll('[data-th]').forEach(el => el.onclick = () => {
     const t = THEMES.find(x => x[0] === el.dataset.th);
@@ -784,41 +802,171 @@ function openSettings() {
       openModal(`<h2>Delete everything?</h2><p class="muted">All profiles, chats and settings on this device will be deleted. This can't be undone.</p><br>
         <div style="display:flex;gap:8px"><button class="btn ghost" id="no" style="flex:1">Cancel</button><button class="btn danger" id="yes" style="flex:1">Delete</button></div>`);
       $('#no').onclick = closeModal;
-      $('#yes').onclick = () => { localStorage.removeItem(KEY); S = null; closeModal(); render(); };
+      $('#yes').onclick = () => { localStorage.removeItem(KEY); S = null; signOut(); };
     };
     isPro() ? askPin('Delete all data', doIt) : doIt();
   });
 }
 
-/* ---------- welcome / lock ---------- */
-function renderWelcome() {
-  document.documentElement.dataset.theme = 'midnight';
+/* ---------- sign in / create account ----------
+   Accounts live on this device. The password is never stored, only a salted SHA-256 hash of it. */
+async function hashPw(pw, salt) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + pw));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function setPassword(pw) { const salt = uid() + uid(); S.auth = {...(S.auth || {}), salt, hash: await hashPw(pw, salt)}; }
+const signedIn = () => sessionStorage.getItem('sc_in') === '1' || localStorage.getItem('sc_in') === '1';
+function startSession(remember) { (remember ? localStorage : sessionStorage).setItem('sc_in', '1'); }
+function signOut() { localStorage.removeItem('sc_in'); sessionStorage.removeItem('sc_in'); typing = null; mobileChat = false; cur = 'buddy'; closeModal(); render(); }
+const USER_RE = /^[a-z0-9_.]{3,20}$/;
+function checkNewPw(a, b) {
+  if (a.length < 6) return 'Your password needs at least 6 characters.';
+  if (!/[a-z]/i.test(a) || !/\d/.test(a)) return 'Use at least one letter and one number.';
+  if (a !== b) return 'The passwords don\'t match.';
+  return '';
+}
+const pwField = (id, label, ph, ac) => `<div class="field"><label for="${id}">${label}</label><div class="pw">
+  <input id="${id}" type="password" placeholder="${ph}" autocomplete="${ac}" maxlength="64"><button type="button" class="eye" data-eye="${id}" aria-label="Show password">👁️</button></div></div>`;
+function bindEyes() {
+  document.querySelectorAll('[data-eye]').forEach(b => b.onclick = () => {
+    const i = $('#' + b.dataset.eye), show = i.type === 'password';
+    i.type = show ? 'text' : 'password'; b.textContent = show ? '🙈' : '👁️'; b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  });
+}
+const authShell = inner => `<div class="welcome"><div class="card auth">
+  <div class="logo" style="padding:0 0 4px;font-size:1.9em;text-align:center"><span>SuperCenter</span> 💬</div>
+  <p class="muted" style="text-align:center;margin-bottom:14px">Chat with fun bots. Safe for the whole family.</p>${inner}</div></div>`;
+
+function renderAuth(mode) {
+  document.documentElement.dataset.theme = (S && owner().theme) || 'midnight';
+  document.body.classList.remove('little');
+  if (!S) mode = 'create';
+  if (mode === 'create') return renderCreate();
+  // ---- sign in: pick a profile, parent uses their password ----
+  const o = owner(), ks = isPro() ? kids() : [];
+  $('#root').innerHTML = authShell(`
+    <h2 style="text-align:center">Welcome back!</h2>
+    <p class="muted" style="text-align:center">Who's chatting?</p>
+    <div class="tiles">
+      ${[o, ...ks].map(x => `<button class="tile ${x.id === o.id ? 'on' : ''}" data-who="${x.id}">
+        <div class="av" style="background:${x.color}33">${x.emoji}</div><b>${esc(x.name)}</b>
+        <small class="muted">${x.role === 'owner' ? 'Parent' : 'Age ' + x.age}</small></button>`).join('')}
+    </div>
+    <form id="sf" autocomplete="on">
+      <div class="field"><label for="su">Username</label><input id="su" autocomplete="username" value="${esc(S.auth.user)}" maxlength="20"></div>
+      ${pwField('sp', 'Password', 'Your password', 'current-password')}
+      <label class="check"><input type="checkbox" id="sr" checked> Keep me signed in on this device</label>
+      <div class="err" id="err"></div>
+      <button class="btn" style="width:100%;padding:14px">Sign in</button>
+    </form>
+    <p style="text-align:center;margin-top:14px"><button class="link" id="forgot">Forgot password?</button></p>`);
+  bindEyes();
+  $('#sp').focus();
+  let wait = false;
+  document.querySelectorAll('[data-who]').forEach(el => el.onclick = () => {
+    const k = S.profiles.find(x => x.id === el.dataset.who);
+    if (k.role === 'owner') return $('#sp').focus();
+    S.activeId = k.id; save(); startSession(false); render();   // kids tap in; parent stuff stays behind the PIN
+  });
+  $('#sf').onsubmit = async e => {
+    e.preventDefault(); if (wait) return;
+    const u = $('#su').value.trim().toLowerCase(), pw = $('#sp').value;
+    if (!u || !pw) return $('#err').textContent = 'Type your username and password.';
+    wait = true;
+    const ok = u === S.auth.user && await hashPw(pw, S.auth.salt) === S.auth.hash;
+    wait = false;
+    if (!ok) { $('#err').textContent = 'That username or password isn\'t right.'; $('#sp').value = ''; return $('#sp').focus(); }
+    S.activeId = o.id; save(); startSession($('#sr').checked); render();
+  };
+  $('#forgot').onclick = () => {
+    if (S.pin) return askPin('Reset your password', () => renderSetPassword('Make a new password'));
+    openModal(`<h2>Forgot password?</h2><p class="muted">Accounts are saved on this device only, so there's no email reset yet.
+      On the Free plan the only way back in is to start over, which deletes this device's SuperCenter data.</p><br>
+      <div style="display:flex;gap:8px"><button class="btn ghost" id="no" style="flex:1">Cancel</button><button class="btn danger" id="yes" style="flex:1">Start over</button></div>`);
+    $('#no').onclick = closeModal;
+    $('#yes').onclick = () => { localStorage.removeItem(KEY); S = null; signOut(); };
+  };
+}
+
+function renderCreate() {
   let emoji = '😀', plan = 'free';
-  $('#root').innerHTML = `<div class="welcome"><div class="card" style="max-width:560px">
-    <div class="logo" style="padding:0 0 6px;font-size:1.8em"><span>SuperCenter</span> 💬</div>
-    <p class="muted">Chat with fun bots. Safe for the whole family.</p>
-    <div class="field"><label>What's your name?</label><input id="wn" maxlength="20" placeholder="Type your name"></div>
-    <div class="field"><label>Pick an avatar</label><div class="emojis" id="we">${EMOJIS.map(e => `<button class="${e === emoji ? 'on' : ''}">${e}</button>`).join('')}</div></div>
-    <div class="field"><label>Choose a plan</label>${PLAN_CARDS(plan)}</div>
-    <div id="wpin" style="display:none">${pinFields()}</div>
-    <div class="err" id="err"></div>
-    <button class="btn" id="wgo" style="width:100%;padding:14px">Start chatting →</button>
-    <p class="note">🔒 Privacy: the name you type here, your plan and when you visit are shared with the SuperCenter owner. Kids' names, ages and chats stay on this device.</p></div></div>`;
+  $('#root').innerHTML = authShell(`
+    <h2>Create your account</h2>
+    <form id="cf" autocomplete="on">
+      <div class="field"><label for="wn">Your name</label><input id="wn" maxlength="20" placeholder="What should the bots call you?" autocomplete="given-name"></div>
+      <div class="field"><label for="wu">Username</label><input id="wu" maxlength="20" placeholder="e.g. super_mom" autocomplete="username">
+        <small class="muted">3–20 letters, numbers, _ or .</small></div>
+      ${pwField('wp', 'Password', 'At least 6 characters', 'new-password')}
+      ${pwField('wp2', 'Type the password again', 'Same password', 'new-password')}
+      <div class="field"><label>Pick an avatar</label><div class="emojis" id="we">${EMOJIS.map(e => `<button type="button" class="${e === emoji ? 'on' : ''}">${e}</button>`).join('')}</div></div>
+      <div class="field"><label>Choose a plan</label>${PLAN_CARDS(plan)}</div>
+      <div id="wpin" style="display:none">${pinFields()}</div>
+      <label class="check"><input type="checkbox" id="wa"> I'm a parent or an adult (18+) setting this up</label>
+      <div class="err" id="err"></div>
+      <button class="btn" id="wgo" style="width:100%;padding:14px">Create account →</button>
+    </form>
+    <p class="note">🔒 Privacy: your name, plan and visit times are shared with the SuperCenter owner. Your password and kids' names, ages and chats stay on this device.</p>`);
+  bindEyes();
   document.querySelectorAll('#we button').forEach(el => el.onclick = () => { emoji = el.textContent; document.querySelectorAll('#we button').forEach(x => x.classList.toggle('on', x === el)); });
-  document.querySelectorAll('.plan').forEach(el => el.onclick = () => {
+  document.querySelectorAll('.plan').forEach(el => { el.type = 'button'; el.onclick = () => {
     plan = el.dataset.plan; document.querySelectorAll('.plan').forEach(x => x.classList.toggle('on', x === el));
     $('#wpin').style.display = plan === 'pro' ? 'block' : 'none';
-  });
+  }; });
   $('#wn').focus();
-  $('#wgo').onclick = () => {
-    const name = $('#wn').value.trim();
-    if (!name) return $('#err').textContent = 'Please type your name.';
+  $('#cf').onsubmit = async e => {
+    e.preventDefault();
+    const err = m => { $('#err').textContent = m; };
+    const name = $('#wn').value.trim(), user = $('#wu').value.trim().toLowerCase();
+    if (!name) return err('Please type your name.');
+    if (!USER_RE.test(user)) return err('Usernames are 3–20 letters, numbers, _ or .');
+    const pe = checkNewPw($('#wp').value, $('#wp2').value); if (pe) return err(pe);
     let pin = null;
     if (plan === 'pro') { pin = readPin($('#err')); if (!pin) return; }
+    if (!$('#wa').checked) return err('An adult needs to create the account. Kids get their own profile in Pro.');
     const o = newProfile('owner', name, emoji);
-    S = {plan, pin, profiles: [o], activeId: o.id, family: []};
-    save(); render();
+    S = {plan, pin, profiles: [o], activeId: o.id, family: [], auth: {user}};
+    await setPassword($('#wp').value);
+    startSession(true); save(); render();
     if (plan === 'pro') alertModal('🎉 Welcome to Pro!', 'Open the <b>Parent Zone</b> (bottom left) to add your kids, ages 4 to 18.');
+  };
+}
+
+// For accounts made before sign-in existed, and for resetting a forgotten password.
+function renderSetPassword(title) {
+  const o = owner();
+  $('#root').innerHTML = authShell(`
+    <h2>${title || 'Secure your account'}</h2>
+    <p class="muted">${title ? '' : 'SuperCenter now has sign-in. Pick a username and password for your account.'}</p>
+    <form id="pf">
+      <div class="field"><label for="nu">Username</label><input id="nu" maxlength="20" autocomplete="username" value="${esc((S.auth && S.auth.user) || o.name.toLowerCase().replace(/[^a-z0-9_.]/g, ''))}"></div>
+      ${pwField('np', 'New password', 'At least 6 characters', 'new-password')}
+      ${pwField('np2', 'Type it again', 'Same password', 'new-password')}
+      <div class="err" id="err"></div>
+      <button class="btn" style="width:100%;padding:14px">Save and continue</button>
+    </form>`);
+  bindEyes();
+  $('#pf').onsubmit = async e => {
+    e.preventDefault();
+    const user = $('#nu').value.trim().toLowerCase();
+    if (!USER_RE.test(user)) return $('#err').textContent = 'Usernames are 3–20 letters, numbers, _ or .';
+    const pe = checkNewPw($('#np').value, $('#np2').value); if (pe) return $('#err').textContent = pe;
+    S.auth = {user}; await setPassword($('#np').value);
+    S.activeId = o.id; startSession(true); save(); render();
+  };
+}
+
+function openChangePassword() {
+  openModal(`<h2>🔑 Change password</h2>
+    <form id="cp">${pwField('op', 'Current password', 'Current password', 'current-password')}
+    ${pwField('np', 'New password', 'At least 6 characters', 'new-password')}
+    ${pwField('np2', 'Type it again', 'Same password', 'new-password')}
+    <div class="err" id="err"></div><button class="btn" style="width:100%">Save</button></form>`);
+  bindEyes();
+  $('#cp').onsubmit = async e => {
+    e.preventDefault();
+    if (await hashPw($('#op').value, S.auth.salt) !== S.auth.hash) return $('#err').textContent = 'Your current password isn\'t right.';
+    const pe = checkNewPw($('#np').value, $('#np2').value); if (pe) return $('#err').textContent = pe;
+    await setPassword($('#np').value); save(); alertModal('Saved', 'Your new password is set.');
   };
 }
 
@@ -833,7 +981,7 @@ function renderLock(p) {
 /* screen-time clock for kid profiles */
 setInterval(() => {
   const p = S && me();
-  if (!p || p.role !== 'child' || !p.limit || document.hidden) return;
+  if (!p || p.role !== 'child' || !p.limit || document.hidden || !S.auth || !signedIn()) return;
   // Already out of time: show the lock screen once, then leave it alone so the parent can type the PIN.
   if (timeLeft(p) <= 0) { if (!$('.lock')) { save(); closeModal(); render(); } return; }
   const u = usage(p); u.sec++;
