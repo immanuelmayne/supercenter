@@ -117,6 +117,16 @@ input:focus,select:focus{border-color:var(--accent)}
 .err{color:#ff6b6b;font-size:.85em;margin-top:6px;min-height:1em}
 .lock{position:fixed;inset:0;background:var(--bg);z-index:40;display:grid;place-items:center;text-align:center;padding:20px}
 .lock .big{font-size:70px}
+.pindots{display:flex;justify-content:center;gap:16px;margin:18px 0 6px}
+.pindots i{width:18px;height:18px;border-radius:50%;border:2px solid var(--accent);transition:.15s}
+.pindots i.on{background:var(--accent);transform:scale(1.1)}
+.pindots.shake{animation:shake .4s}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:280px;margin:10px auto 0}
+.keypad button{height:62px;border-radius:16px;background:var(--panel2);border:1px solid var(--border);font-size:1.5em;font-weight:700;user-select:none}
+.keypad button:hover{border-color:var(--accent)}
+.keypad button:active{transform:scale(.94);background:var(--accent);color:#fff}
+.keypad button.ok{background:var(--accent);color:#fff}
 .welcome{height:100vh;height:100dvh;overflow-y:auto;display:grid;place-items:center;padding:16px}
 
 @media (max-width:760px){
@@ -594,10 +604,34 @@ function alertModal(title, msg) { openModal(`<h2>${title}</h2><p class="muted">$
 
 function askPin(title, onOk) {
   openModal(`<h2>🔐 ${esc(title)}</h2><p class="muted">Enter the 4-digit parent PIN.</p>
-    <div class="field"><input id="pinIn" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="font-size:1.5em;letter-spacing:10px;text-align:center"></div>
-    <div class="err" id="pinErr"></div><button class="btn" id="pinOk" style="width:100%">Unlock</button>`);
-  const go = () => { if ($('#pinIn').value === S.pin) { closeModal(); onOk(); } else { $('#pinErr').textContent = 'Wrong PIN. Try again.'; $('#pinIn').value = ''; } };
-  $('#pinOk').onclick = go; $('#pinIn').onkeydown = e => e.key === 'Enter' && go(); $('#pinIn').focus();
+    <div class="pindots" id="pinDots">${'<i></i>'.repeat(4)}</div>
+    <div class="err" id="pinErr" style="text-align:center"></div>
+    <div class="keypad">${['1','2','3','4','5','6','7','8','9','⌫','0','✓'].map(k =>
+      `<button data-k="${k}" class="${k === '✓' ? 'ok' : ''}" aria-label="${k === '⌫' ? 'Delete' : k === '✓' ? 'Unlock' : k}">${k}</button>`).join('')}</div>`);
+  let pin = '';
+  const draw = () => $('#pinDots').querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
+  const go = () => {
+    if (pin === S.pin) { document.removeEventListener('keydown', onKey); closeModal(); onOk(); }
+    else { $('#pinErr').textContent = 'Wrong PIN. Try again.'; $('#pinDots').classList.add('shake'); setTimeout(() => $('#pinDots')?.classList.remove('shake'), 400); pin = ''; draw(); }
+  };
+  const press = k => {
+    if (k === '⌫') pin = pin.slice(0, -1);
+    else if (k === '✓') return go();
+    else if (pin.length < 4) { pin += k; $('#pinErr').textContent = ''; }
+    draw();
+    if (pin.length === 4) setTimeout(go, 150);
+  };
+  // the computer keyboard works too, while the box is open
+  const onKey = e => {
+    if (!$('#pinDots')) return document.removeEventListener('keydown', onKey);
+    if (/^\d$/.test(e.key)) press(e.key);
+    else if (e.key === 'Backspace') press('⌫');
+    else if (e.key === 'Enter') press('✓');
+  };
+  document.removeEventListener('keydown', window._pinKey || (() => {}));
+  window._pinKey = onKey;
+  document.addEventListener('keydown', onKey);
+  document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => press(b.dataset.k));
 }
 function pinFields() {
   return `<div class="field"><label>Create a 4-digit parent PIN (keeps kids out of the Parent Zone)</label><input id="p1" type="password" inputmode="numeric" maxlength="4" placeholder="••••"></div>
