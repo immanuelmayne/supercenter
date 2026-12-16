@@ -148,6 +148,27 @@ input:focus,select:focus{border-color:var(--accent)}
 .cbtn{width:62px;height:62px;border-radius:50%;font-size:24px;background:#ffffff26;color:#fff;flex:none}
 .cbtn.red{background:#e5484d}.cbtn.green{background:#22c55e;animation:pulse 1.6s infinite}.cbtn.off{background:#fff;color:#000}
 .cbtn.sm{width:40px;height:40px;font-size:17px;background:var(--panel2);border:1px solid var(--border)}
+.callui.grid{flex-direction:column;align-items:stretch;justify-content:flex-start;padding:14px 14px 110px}
+.ctop{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;padding:4px 4px 12px}
+.ctop #cstate{opacity:.75}
+.hidnote{width:100%;opacity:.8;font-size:.8em}
+.pgrid{flex:1;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));grid-auto-rows:minmax(150px,1fr);min-height:0;overflow-y:auto}
+.pgrid.n2{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.ptile{position:relative;border-radius:18px;overflow:hidden;background:#ffffff12;display:grid;place-items:center;min-height:150px}
+.ptile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ptile video.hid{opacity:0}
+.ptile.self video{transform:scaleX(-1)}
+.ptile.ringing,.ptile.connecting{opacity:.7}
+.ptile.ringing .pav{animation:pulse 1.6s infinite}
+.pav{width:76px;height:76px;font-size:38px;background:#7c5cff55}
+.pname{position:absolute;left:10px;bottom:8px;font-size:.85em;background:#0009;padding:3px 9px;border-radius:10px}
+.pdrop{position:absolute;right:8px;top:8px;width:30px;height:30px;border-radius:50%;background:#0009;color:#fff}
+.cbtn:disabled{opacity:.35}
+.addpanel{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);width:min(92%,380px);max-height:55vh;overflow-y:auto;background:#15152b;border:1px solid #ffffff22;border-radius:18px;padding:14px;z-index:3}
+.addrow{width:100%;text-align:left;color:#fff;border-bottom:1px solid #ffffff18}
+.addrow small{opacity:.6}
+.addpanel input{background:#ffffff14;color:#fff;border-color:#ffffff22}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:12px;z-index:80;box-shadow:0 4px 20px #0008;font-size:.9em}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 #7c5cff99}50%{box-shadow:0 0 0 20px #7c5cff00}}
 .pindots{display:flex;justify-content:center;gap:16px;margin:18px 0 6px}
 .pindots i{width:18px;height:18px;border-radius:50%;border:2px solid var(--accent);transition:.15s}
@@ -502,8 +523,12 @@ const contactOf = (p, c) => contacts(p).find(x => x.code === c);
 const callsAllowed = p => p.role === 'owner' || (isPro() && p.callsOn !== false);
 const fmtDur = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-let peer = null, peerCode = null, peerState = 'off', call = null, incoming = null, localStream = null;
-let callMeta = null, callT0 = 0, callTimer = null, tone = null, ringTimeout = null, actx = null;
+// One call = a "room". Everyone in it connects to everyone else (mesh), up to MAX_CALL people.
+const MAX_CALL = 6;
+let peer = null, peerCode = null, peerState = 'off', localStream = null;
+let room = null;        // {id, video, dir, t0, members: Map(code -> {name, mc, stream, state}), hidden: Set, names: Set}
+let ring = null;        // incoming invite that is ringing: {c, code, name, video, roomId, list}
+let callTimer = null, tone = null, ringTimeout = null, actx = null, addOpen = false;
 
 function loadPeerLib() {
   if (window.Peer) return Promise.resolve();
@@ -525,20 +550,19 @@ function ensurePeer() {
     peer.on('connection', dc => dc.on('data', d => onSignal(codeOfPeer(dc.peer), d)));
     peer.on('disconnected', () => { if (peer && !peer.destroyed) { updatePeerState('connecting'); try { peer.reconnect(); } catch (e) {} } });
     peer.on('error', e => {
-      if (e.type === 'peer-unavailable') { if (callMeta && callMeta.dir === 'out' && !callT0) { setCallState('Nobody is online with that code right now.'); setTimeout(() => endCall(false), 2200); } return; }
+      if (e.type === 'peer-unavailable') {
+        const c = codeOfPeer(String(e.message).match(/supercenter-v1-[a-z0-9]+/)?.[0] || '');
+        if (room && room.members.has(c)) dropMember(c, 'isn\'t online right now');
+        return;
+      }
       updatePeerState(e.type === 'unavailable-id' ? 'taken' : 'error');
     });
   }).catch(() => updatePeerState('error'));
 }
 function stopPeer() { endCall(false, false); if (peer) { try { peer.destroy(); } catch (e) {} peer = null; } peerCode = null; peerState = 'off'; }
-function sendSignal(code, t) {
+function sendSignal(code, msg) {
   if (!peer || peer.destroyed) return;
-  try { const dc = peer.connect(peerId(code)); dc.on('open', () => { dc.send({t}); setTimeout(() => dc.close(), 1500); }); } catch (e) {}
-}
-function onSignal(code, d) {
-  if (!d || !callMeta || callMeta.code !== code) return;
-  if (d.t === 'decline' && callMeta.dir === 'out' && !callT0) { setCallState('Can\'t take your call right now'); setTimeout(() => endCall(false), 1500); }
-  if (d.t === 'cancel' || d.t === 'end') endCall(false);
+  try { const dc = peer.connect(peerId(code)); dc.on('open', () => { dc.send(msg); setTimeout(() => dc.close(), 1500); }); } catch (e) {}
 }
 
 function beep(f, ms) {
@@ -550,97 +574,225 @@ function startTone(kind) {
   play(); tone = setInterval(play, kind === 'ring' ? 2000 : 3000);
 }
 function stopTone() { clearInterval(tone); tone = null; }
-const setCallState = t => { const e = $('#cstate'); if (e) e.textContent = t; };
+function toast(t) {
+  const e = document.createElement('div'); e.className = 'toast'; e.textContent = t;
+  document.body.appendChild(e); setTimeout(() => e.remove(), 3500);
+}
 
 function logCall(p, entry) {
   (p.calls ||= []).unshift({...entry, t: Date.now()});
   p.calls.length = Math.min(p.calls.length, 30);
   save(); if (cur === 'calls') render();
 }
-
-function showCallUI(o) {
-  callMeta = o;
-  $('#callLayer').innerHTML = `<div class="callui ${o.video ? 'vid' : ''}" id="callUI">
-    <video class="remote" id="rv" autoplay playsinline ${o.video ? '' : 'style="opacity:0"'}></video>
-    ${o.video && !o.incoming ? '<video class="local" id="lv" autoplay playsinline muted></video>' : ''}
-    <div class="info"><div class="av big">${o.video ? '🎥' : '📞'}</div><h2>${esc(o.name)}</h2>
-      <p id="cstate" class="cstate">${esc(o.state)}</p><small style="opacity:.6">${fmtCode(o.code)}</small></div>
-    <div class="callbar">${o.incoming
-      ? `<button class="cbtn red" id="cDecline" aria-label="Decline">✖</button><button class="cbtn green" id="cAccept" aria-label="Accept">${o.video ? '🎥' : '📞'}</button>`
-      : `<button class="cbtn" id="cMute" aria-label="Mute">🎤</button>${o.video ? '<button class="cbtn" id="cCam" aria-label="Turn camera off">📷</button>' : ''}<button class="cbtn red" id="cEnd" aria-label="Hang up">✖</button>`}</div></div>`;
-  if (localStream && $('#lv')) $('#lv').srcObject = localStream;
-  $('#cEnd') && ($('#cEnd').onclick = () => endCall());
-  $('#cDecline') && ($('#cDecline').onclick = () => endCall());
-  $('#cAccept') && ($('#cAccept').onclick = acceptCall);
-  $('#cMute') && ($('#cMute').onclick = e => { const t = localStream?.getAudioTracks()[0]; if (!t) return; t.enabled = !t.enabled; e.currentTarget.classList.toggle('off', !t.enabled); e.currentTarget.textContent = t.enabled ? '🎤' : '🔇'; });
-  $('#cCam') && ($('#cCam').onclick = e => { const t = localStream?.getVideoTracks()[0]; if (!t) return; t.enabled = !t.enabled; e.currentTarget.classList.toggle('off', !t.enabled); });
-}
-function onRemoteStream(s) {
-  if (callT0) return;
-  stopTone(); clearTimeout(ringTimeout);
-  if ($('#rv')) $('#rv').srcObject = s;
-  $('#callUI')?.classList.add('live');
-  callT0 = Date.now(); setCallState('0:00');
-  callTimer = setInterval(() => setCallState(fmtDur((Date.now() - callT0) / 1000)), 1000);
-}
 async function getMedia(video) {
   try { localStream = await navigator.mediaDevices.getUserMedia({audio: true, video}); return true; }
   catch (e) { alertModal('🎤 Allow ' + (video ? 'microphone and camera' : 'microphone'), `SuperCenter needs your ${video ? 'microphone and camera' : 'microphone'} for calls. Allow it in your browser's permission settings and try again.`); return false; }
 }
+const nameFor = (p, code, fallback) => (contactOf(p, code) || {}).name || fallback || fmtCode(code);
+const liveCount = () => room ? [...room.members.values()].filter(m => m.state === 'live').length : 0;
+
+/* --- starting, inviting, joining --- */
 async function startCall(raw, video) {
-  const p = me(), code = normCode(raw), ct = contactOf(p, code);
+  const p = me(), code = normCode(raw);
   if (!validCode(code)) return alertModal('Hmm 🤔', 'That doesn\'t look like a call code. Codes look like ABC-234.');
   if (code === callCode(p)) return alertModal('That\'s you!', 'That\'s your own call code.');
-  if (p.role === 'child' && !ct) return alertModal('🛡️ Contacts only', 'You can only call people your parent added to your contacts.');
+  if (p.role === 'child' && !contactOf(p, code)) return alertModal('🛡️ Contacts only', 'You can only call people your parent added to your contacts.');
   if (peerState !== 'online') return alertModal('Not connected', peerState === 'taken' ? 'Calls are open in another tab or window. Close it and try again.' : 'Still connecting to the call service. Try again in a moment.');
-  if (call || incoming) return;
+  if (room) return invite(code);
+  if (ring) return;
   if (!await getMedia(video)) return;
-  showCallUI({name: ct ? ct.name : fmtCode(code), code, video, state: 'Calling…', dir: 'out'});
-  call = peer.call(peerId(code), localStream, {metadata: {name: p.name, video}});
-  if (!call) return endCall(false);
-  startTone('back');
-  call.on('stream', onRemoteStream);
-  call.on('close', () => endCall(false));
-  call.on('error', () => endCall(false));
-  ringTimeout = setTimeout(() => { setCallState('No answer'); setTimeout(() => endCall(), 1200); }, 30000);
+  room = {id: genCode() + genCode(), video, dir: 'out', t0: 0, members: new Map(), hidden: new Set(), names: new Map()};
+  invite(code);
 }
+function invite(code, name) {
+  const p = me();
+  if (!room || room.members.has(code) || code === callCode(p)) return;
+  if (room.members.size + 1 >= MAX_CALL) return toast(`Group calls can have up to ${MAX_CALL} people.`);
+  const list = rosterList();
+  const mc = peer.call(peerId(code), localStream, {metadata: {name: p.name, video: room.video, room: room.id, list}});
+  if (!mc) return toast('Couldn\'t call ' + fmtCode(code));
+  const m = {name: nameFor(p, code, name), mc, stream: null, state: 'ringing'};
+  room.members.set(code, m);
+  attachLeg(code, m);
+  m.timer = setTimeout(() => { if (m.state === 'ringing') { sendSignal(code, {t: 'cancel'}); dropMember(code, 'didn\'t answer'); } }, 30000);
+  if (!liveCount()) startTone('back');
+  drawCall();
+}
+// Connect directly to someone already in the room (no ringing on their side).
+function connectLeg(code, name) {
+  const p = me();
+  if (!room || room.members.has(code) || code === callCode(p)) return;
+  if (p.role === 'child' && !contactOf(p, code)) { room.hidden.add(code); return drawCall(); }
+  const mc = peer.call(peerId(code), localStream, {metadata: {name: p.name, video: room.video, room: room.id, join: true}});
+  if (!mc) return;
+  const m = {name: nameFor(p, code, name), mc, stream: null, state: 'connecting'};
+  room.members.set(code, m); attachLeg(code, m); drawCall();
+}
+function attachLeg(code, m) {
+  m.mc.on('stream', s => {
+    if (m.state === 'live') return;
+    clearTimeout(m.timer); m.stream = s; m.state = 'live'; room.names.set(code, m.name);
+    stopTone();
+    if (!room.t0) { room.t0 = Date.now(); callTimer = setInterval(tickCall, 1000); }
+    broadcastRoster(); drawCall();
+  });
+  m.mc.on('close', () => dropMember(code));
+  m.mc.on('error', () => dropMember(code));
+}
+function rosterList() {
+  const p = me(), list = [{code: callCode(p), name: p.name}];
+  if (room) room.members.forEach((m, code) => { if (m.state === 'live') list.push({code, name: m.name}); });
+  return list;
+}
+// Tell everyone who is in the call, so they can connect to each other.
+function broadcastRoster() {
+  if (!room) return;
+  const list = rosterList();
+  room.members.forEach((m, code) => { if (m.state === 'live') sendSignal(code, {t: 'roster', room: room.id, list}); });
+}
+// Each pair connects once: the person with the smaller code calls the other.
+function joinRoster(list) {
+  const mine = callCode(me());
+  (list || []).forEach(x => { if (x && validCode(x.code) && x.code !== mine && !room.members.has(x.code) && mine < x.code) connectLeg(x.code, String(x.name || '').slice(0, 20)); });
+}
+function dropMember(code, why) {
+  if (!room) return;
+  const m = room.members.get(code); if (!m) return;
+  clearTimeout(m.timer); room.members.delete(code);
+  try { m.mc.close(); } catch (e) {}
+  if (why) toast(`${m.name} ${why}`);
+  if (!room.members.size) return endCall(false);
+  if (!liveCount() && ![...room.members.values()].some(x => x.state === 'ringing')) return endCall(false);
+  drawCall();
+}
+
 function onIncoming(c) {
-  const p = me(), code = codeOfPeer(c.peer), ct = p && contactOf(p, code), video = !!(c.metadata && c.metadata.video);
-  const decline = () => { sendSignal(code, 'decline'); setTimeout(() => { try { c.close(); } catch (e) {} }, 300); };
+  const p = me(), code = codeOfPeer(c.peer), ct = p && contactOf(p, code), md = c.metadata || {}, video = !!md.video;
+  const decline = () => { sendSignal(code, {t: 'decline'}); setTimeout(() => { try { c.close(); } catch (e) {} }, 300); };
   if (!p || !signedIn() || !callsAllowed(p) || timeLeft(p) <= 0) return decline();
+  // Someone in my current call connecting to me: join them in without ringing.
+  if (room && md.room === room.id) {
+    if (p.role === 'child' && !ct) { room.hidden.add(code); drawCall(); return decline(); }
+    if (room.members.has(code)) return setTimeout(() => { try { c.close(); } catch (e) {} }, 300);
+    c.answer(localStream);
+    const m = {name: nameFor(p, code, String(md.name || '').slice(0, 20)), mc: c, stream: null, state: 'connecting'};
+    room.members.set(code, m); attachLeg(code, m); return drawCall();
+  }
   if (p.role === 'child' && !ct) {   // unknown caller to a kid: blocked, and the parent can see it
     decline(); p.stats.blockedCalls = (p.stats.blockedCalls || 0) + 1;
     return logCall(p, {code, name: 'Unknown caller', dir: 'in', blocked: true, video, dur: 0});
   }
-  if (call || incoming) { decline(); return logCall(p, {code, name: ct ? ct.name : 'Unknown caller', dir: 'in', missed: true, video, dur: 0}); }
-  incoming = c;
-  const name = ct ? ct.name : (c.metadata && c.metadata.name ? String(c.metadata.name).slice(0, 20) + ' · not in contacts' : 'Unknown caller');
-  showCallUI({name, code, video, state: video ? 'Incoming video call…' : 'Incoming call…', dir: 'in', incoming: true});
+  if (room || ring) { decline(); return logCall(p, {code, name: nameFor(p, code, 'Unknown caller'), dir: 'in', missed: true, video, dur: 0}); }
+  const others = (md.list || []).filter(x => x && x.code !== code).length;
+  ring = {c, code, video, roomId: md.room, list: md.list,
+    name: ct ? ct.name : (md.name ? String(md.name).slice(0, 20) + ' · not in contacts' : 'Unknown caller'), others};
+  showRing();
   startTone('ring');
-  c.on('close', () => endCall(false));
-  ringTimeout = setTimeout(() => endCall(), 30000);
+  c.on('close', () => { if (ring && ring.c === c) missRing(); });
+  ringTimeout = setTimeout(() => { if (ring && ring.c === c) { sendSignal(code, {t: 'decline'}); missRing(); } }, 30000);
 }
-async function acceptCall() {
+function missRing() {
+  const r = ring; ring = null; stopTone(); clearTimeout(ringTimeout); $('#callLayer').innerHTML = '';
+  const p = me(); if (r && p) logCall(p, {code: r.code, name: r.name, dir: 'in', missed: true, video: r.video, dur: 0});
+}
+function declineRing() { if (!ring) return; sendSignal(ring.code, {t: 'decline'}); const c = ring.c; missRing(); setTimeout(() => { try { c.close(); } catch (e) {} }, 300); }
+async function acceptRing() {
+  const r = ring; if (!r) return;
   stopTone(); clearTimeout(ringTimeout);
-  const c = incoming;
-  if (!c || !await getMedia(callMeta.video)) return endCall();
-  incoming = null; call = c;
-  showCallUI({...callMeta, incoming: false, state: 'Connecting…'});
-  c.answer(localStream);
-  c.on('stream', onRemoteStream);
+  if (!await getMedia(r.video)) return declineRing();
+  ring = null;
+  room = {id: r.roomId || genCode() + genCode(), video: r.video, dir: 'in', t0: 0, members: new Map(), hidden: new Set(), names: new Map()};
+  const m = {name: r.name.replace(' · not in contacts', ''), mc: r.c, stream: null, state: 'connecting'};
+  room.members.set(r.code, m);
+  r.c.answer(localStream); attachLeg(r.code, m);
+  joinRoster(r.list);
+  drawCall();
 }
-// notify: tell the other side (decline / cancel / end). log: add to recent calls.
+
+function onSignal(code, d) {
+  if (!d) return;
+  if (d.t === 'roster' && room && d.room === room.id) {
+    // The sender's own name (for people who aren't saved contacts, instead of their code)
+    const self = (d.list || []).find(x => x && x.code === code), m = room.members.get(code);
+    if (self && m && !contactOf(me(), code) && self.name) { m.name = String(self.name).slice(0, 20); if (m.state === 'live') room.names.set(code, m.name); drawCall(); }
+    return joinRoster(d.list);
+  }
+  if (d.t === 'decline' && room && room.members.get(code)?.state === 'ringing') return dropMember(code, 'can\'t take your call right now');
+  if (d.t === 'cancel' && ring && ring.code === code) { const c = ring.c; missRing(); try { c.close(); } catch (e) {} return; }
+  if ((d.t === 'leave' || d.t === 'end') && room && room.members.has(code)) return dropMember(code, 'left the call');
+}
+
+// notify: tell everyone you're leaving. log: add it to recent calls.
 function endCall(notify = true, log = true) {
-  stopTone(); clearTimeout(ringTimeout); clearInterval(callTimer);
-  const c = call || incoming, m = callMeta;
-  call = incoming = null; callMeta = null;
-  if (m && notify) sendSignal(m.code, !callT0 ? (m.dir === 'in' ? 'decline' : 'cancel') : 'end');
-  if (c) setTimeout(() => { try { c.close(); } catch (e) {} }, 300);
+  stopTone(); clearTimeout(ringTimeout); clearInterval(callTimer); addOpen = false;
+  if (ring) { if (notify) sendSignal(ring.code, {t: 'decline'}); const c = ring.c; ring = null; try { c.close(); } catch (e) {} }
+  const r = room; room = null;
+  if (r) r.members.forEach((m, code) => {
+    clearTimeout(m.timer);
+    if (notify) sendSignal(code, {t: m.state === 'ringing' ? 'cancel' : 'leave'});
+    setTimeout(() => { try { m.mc.close(); } catch (e) {} }, 300);
+  });
   if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
-  const dur = callT0 ? Math.round((Date.now() - callT0) / 1000) : 0; callT0 = 0;
   $('#callLayer').innerHTML = '';
   const p = me();
-  if (m && log && p) logCall(p, {code: m.code, name: m.name, dir: m.dir, video: m.video, dur, missed: !dur});
+  if (r && log && p) {
+    const dur = r.t0 ? Math.round((Date.now() - r.t0) / 1000) : 0;
+    const names = [...r.names.values()];
+    const firstCode = [...r.members.keys()][0] || '';
+    logCall(p, {code: firstCode, name: names.length ? names.join(', ') : 'Call', group: names.length > 1, dir: r.dir, video: r.video, dur, missed: !dur});
+  }
+}
+
+/* --- call screens --- */
+function showRing() {
+  const r = ring;
+  $('#callLayer').innerHTML = `<div class="callui ${r.video ? 'vid' : ''}" id="callUI">
+    <div class="info"><div class="av big">${r.video ? '🎥' : '📞'}</div><h2>${esc(r.name)}</h2>
+      <p class="cstate">${r.others ? `Group ${r.video ? 'video ' : ''}call with ${r.others + 1} people` : (r.video ? 'Incoming video call…' : 'Incoming call…')}</p>
+      <small style="opacity:.6">${fmtCode(r.code)}</small></div>
+    <div class="callbar"><button class="cbtn red" id="cDecline" aria-label="Decline">✖</button><button class="cbtn green" id="cAccept" aria-label="Accept">${r.video ? '🎥' : '📞'}</button></div></div>`;
+  $('#cDecline').onclick = declineRing;
+  $('#cAccept').onclick = acceptRing;
+}
+function tickCall() { const e = $('#cstate'); if (e && room && room.t0) e.textContent = fmtDur((Date.now() - room.t0) / 1000); }
+function drawCall() {
+  if (!room) return;
+  const p = me(), ms = [...room.members.entries()];
+  const tile = (code, m) => `<div class="ptile ${m.state}">
+      ${m.stream ? `<video autoplay playsinline data-v="${code}" ${room.video ? '' : 'class="hid"'}></video>` : ''}
+      ${!room.video || !m.stream ? `<div class="av pav">${m.state === 'live' ? '👤' : '⏳'}</div>` : ''}
+      <div class="pname">${esc(m.name)}${m.state === 'ringing' ? ' · ringing…' : m.state === 'connecting' ? ' · joining…' : ''}</div>
+      ${m.state === 'ringing' ? `<button class="pdrop" data-drop="${code}" aria-label="Cancel calling ${esc(m.name)}">✖</button>` : ''}</div>`;
+  const live = liveCount(), total = room.members.size + 1;
+  const canAdd = total < MAX_CALL;
+  const addable = contacts(p).filter(c => !room.members.has(c.code));
+  $('#callLayer').innerHTML = `<div class="callui grid ${room.video ? 'vid' : ''}" id="callUI">
+    <div class="ctop"><b>${total > 2 ? `Group call · ${total} people` : esc(ms[0] ? ms[0][1].name : 'Call')}</b>
+      <span id="cstate">${room.t0 ? fmtDur((Date.now() - room.t0) / 1000) : 'Calling…'}</span>
+      ${room.hidden.size ? `<small class="hidnote">🛡️ ${room.hidden.size} ${room.hidden.size > 1 ? 'people aren\'t' : 'person isn\'t'} your contact, so you can't see or hear them</small>` : ''}</div>
+    <div class="pgrid n${Math.min(total, 6)}">
+      ${ms.map(([c, m]) => tile(c, m)).join('')}
+      <div class="ptile self">${room.video ? '<video autoplay playsinline muted id="lv"></video>' : `<div class="av pav">${p.emoji}</div>`}<div class="pname">You</div></div>
+    </div>
+    ${addOpen ? `<div class="addpanel"><b>Add someone to the call</b>
+      ${addable.length ? addable.map(c => `<button class="crow addrow" data-add="${c.code}"><span>👤</span><span class="t"><b>${esc(c.name)}</b> <small>${fmtCode(c.code)}</small></span><span>➕</span></button>`).join('') : '<p style="opacity:.7;margin:8px 0">No more contacts to add.</p>'}
+      ${p.role === 'child' ? '' : `<div class="dial"><input id="addCode" maxlength="8" placeholder="ABC-234" style="text-transform:uppercase;letter-spacing:2px"><button class="btn" id="addGo">Add</button></div>`}
+      <button class="btn ghost" id="addClose" style="width:100%;margin-top:8px">Close</button></div>` : ''}
+    <div class="callbar">
+      <button class="cbtn ${localStream?.getAudioTracks()[0]?.enabled === false ? 'off' : ''}" id="cMute" aria-label="Mute">${localStream?.getAudioTracks()[0]?.enabled === false ? '🔇' : '🎤'}</button>
+      ${room.video ? `<button class="cbtn ${localStream?.getVideoTracks()[0]?.enabled === false ? 'off' : ''}" id="cCam" aria-label="Turn camera off">📷</button>` : ''}
+      <button class="cbtn" id="cAdd" aria-label="Add people" ${canAdd ? '' : 'disabled'}>➕</button>
+      <button class="cbtn red" id="cEnd" aria-label="Leave call">✖</button></div></div>`;
+  ms.forEach(([c, m]) => { const v = document.querySelector(`[data-v="${c}"]`); if (v && m.stream) v.srcObject = m.stream; });
+  if ($('#lv') && localStream) $('#lv').srcObject = localStream;
+  $('#cEnd').onclick = () => endCall();
+  $('#cMute').onclick = () => { const t = localStream?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; drawCall(); } };
+  $('#cCam') && ($('#cCam').onclick = () => { const t = localStream?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; drawCall(); } });
+  $('#cAdd').onclick = () => { addOpen = !addOpen; drawCall(); };
+  document.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => { sendSignal(b.dataset.drop, {t: 'cancel'}); dropMember(b.dataset.drop); });
+  document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { addOpen = false; invite(b.dataset.add); });
+  $('#addClose') && ($('#addClose').onclick = () => { addOpen = false; drawCall(); });
+  $('#addGo') && ($('#addGo').onclick = () => { const v = $('#addCode').value; addOpen = false; startCall(v, room.video); });
 }
 
 function addContact(p) {
@@ -665,7 +817,7 @@ function renderCalls(p, left) {
     <div class="t"><b>Calls</b><br><small id="peerState">${callsAllowed(p) ? PEER_TEXT[peerState] : 'Off'}</small></div>
     ${left !== Infinity ? `<span class="timer" id="timer">⏳ ${fmtLeft(left)} left</span>` : ''}</div>`;
   if (!callsAllowed(p)) return head + '<div class="callpane"><div class="box">📵 Calls are turned off by your parent.</div></div>';
-  const icon = c => c.blocked ? '🛡️' : c.missed ? (c.dir === 'in' ? '❌' : '↗️') : c.dir === 'in' ? '↙️' : '↗️';
+  const icon = c => c.blocked ? '🛡️' : c.missed ? (c.dir === 'in' ? '❌' : '↗️') : c.group ? '👥' : c.dir === 'in' ? '↙️' : '↗️';
   const what = c => c.blocked ? 'Blocked, not a contact' : c.missed ? (c.dir === 'in' ? 'Missed' : 'No answer') : fmtDur(c.dur);
   return head + `<div class="callpane">
     <div class="box"><small class="muted">${kid ? 'MY KID CALL CODE' : 'YOUR CALL CODE'}</small><div class="code">${fmtCode(code)}</div>
