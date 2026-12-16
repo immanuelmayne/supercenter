@@ -310,22 +310,115 @@ const FUN = ['Octopuses have three hearts! 🐙','Honey never spoils. Archaeolog
   'A group of flamingos is called a "flamboyance." 🦩','Bananas are berries, but strawberries aren\'t! 🍌','Cows have best friends and get stressed when apart. 🐄',
   'Sloths can hold their breath longer than dolphins! 🦥','A day on Venus is longer than its year. 🪐','Sea otters hold hands when they sleep so they don\'t drift apart. 🦦'];
 
+/* Buddy's built-in brain: answers in a ChatGPT-like style (clear explanation, a few points, a follow-up question).
+   When a parent connects the Buddy AI server (Settings), real AI answers are used instead, with these as the backup. */
+const KNOW = [
+  [/\b(sun)\b/, 'The Sun ☀️', 'The Sun is a star, a giant ball of super-hot gas at the center of our solar system.', ['It\'s about 150 million km (93 million miles) from Earth.', 'Its light takes about 8 minutes to reach us.', 'More than a million Earths could fit inside it!'], 'Want to know how the Sun makes its energy?'],
+  [/\b(moon)\b/, 'The Moon 🌙', 'The Moon is Earth\'s only natural satellite. It orbits us about once every 27 days.', ['It doesn\'t make its own light. It reflects sunlight.', 'Its shapes (phases) change because we see different amounts of its sunlit side.', '12 astronauts have walked on it, starting in 1969.'], 'Do you want to know why we always see the same side of the Moon?'],
+  [/\b(planet|planets|solar system)\b/, 'The planets 🪐', 'Our solar system has 8 planets orbiting the Sun.', ['In order: Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune.', 'A fun way to remember: "My Very Excited Mother Just Served Us Noodles."', 'Jupiter is the biggest, and Mercury is the smallest.'], 'Which planet is your favorite?'],
+  [/\b(mars)\b/, 'Mars 🔴', 'Mars is the fourth planet from the Sun and is called the Red Planet.', ['It\'s red because its soil has rusty iron in it.', 'It has the tallest volcano in the solar system, Olympus Mons.', 'Robot rovers like Perseverance are exploring it right now.'], 'Would you want to visit Mars one day?'],
+  [/\b(space|astronaut|galaxy|stars?)\b/, 'Space 🚀', 'Space is the huge area beyond Earth\'s air, full of stars, planets and galaxies.', ['Stars are giant balls of glowing gas, like our Sun.', 'Our galaxy is called the Milky Way, with hundreds of billions of stars.', 'Astronauts float on the space station because they\'re always falling around Earth.'], 'Want a fun space fact or a space quiz from Rocket?'],
+  [/\b(dinosaurs?|t-?rex)\b/, 'Dinosaurs 🦖', 'Dinosaurs were reptiles that lived on Earth for over 160 million years and mostly died out about 66 million years ago.', ['Scientists think a giant asteroid hitting Earth caused them to die out.', 'T. rex had teeth as long as bananas!', 'Birds are actually living relatives of dinosaurs.'], 'What\'s your favorite dinosaur?'],
+  [/\b(volcano|volcanoes|lava)\b/, 'Volcanoes 🌋', 'A volcano is an opening in Earth\'s crust where hot melted rock comes out.', ['Underground it\'s called magma. Once it comes out, it\'s called lava.', 'Lava can be over 1,000 °C (1,800 °F)!', 'Some islands, like Hawaii, were made by volcanoes.'], 'Do you want to know how to make a baking-soda volcano?'],
+  [/\b(rainbows?)\b/, 'Rainbows 🌈', 'A rainbow appears when sunlight shines through raindrops.', ['Each drop bends the light and splits it into colors.', 'The colors are red, orange, yellow, green, blue, indigo and violet.', 'You see one when the Sun is behind you and rain is in front of you.'], 'Have you ever seen a double rainbow?'],
+  [/\b(photosynthesis|how do plants|plants? (eat|grow|make))\b/, 'How plants make food 🌱', 'Plants make their own food through photosynthesis.', ['They take in sunlight, water and carbon dioxide from the air.', 'Their leaves turn that into sugar for energy.', 'They give off oxygen, the air we breathe!'], 'Want to know why leaves are green?'],
+  [/\b(gravity)\b/, 'Gravity 🍎', 'Gravity is the force that pulls things toward each other.', ['It\'s why things fall down and why we don\'t float away.', 'Bigger things have stronger gravity, so the Sun keeps the planets in orbit.', 'On the Moon, gravity is weaker, so you could jump about 6 times higher!'], 'Want to try a fun gravity experiment?'],
+  [/\b(water cycle|rain|clouds?)\b/, 'The water cycle 💧', 'Water on Earth goes around and around in the water cycle.', ['The Sun heats water, and it rises as vapor (evaporation).', 'It cools into clouds (condensation).', 'It falls as rain or snow (precipitation), then it all starts again.'], 'Did you know the water you drink may have been drunk by dinosaurs?'],
+  [/\b(ocean|sea)\b/, 'The ocean 🌊', 'Oceans cover about 71% of Earth.', ['There are 5 oceans: Pacific, Atlantic, Indian, Southern and Arctic.', 'The deepest spot, the Mariana Trench, is about 11 km (7 miles) deep.', 'Scientists think most ocean creatures haven\'t been discovered yet!'], 'What\'s your favorite sea animal?'],
+  [/\b(sharks?)\b/, 'Sharks 🦈', 'Sharks are fish that have been around for over 400 million years, even before dinosaurs.', ['Their skeletons are made of cartilage, like your nose and ears.', 'Some sharks lose and regrow thousands of teeth.', 'The whale shark is the biggest fish, and it eats tiny plankton.'], 'Want another ocean fact?'],
+  [/\b(dogs?|puppy|puppies)\b/, 'Dogs 🐶', 'Dogs were the first animals people tamed, thousands of years ago.', ['A dog\'s sense of smell is up to 100,000 times better than ours.', 'Every dog\'s nose print is unique, like a fingerprint.', 'There are hundreds of breeds, from tiny Chihuahuas to giant Great Danes.'], 'Do you have a dog, or a favorite kind?'],
+  [/\b(cats?|kitten|kittens)\b/, 'Cats 🐱', 'Cats are curious pets that have lived with people for about 9,000 years.', ['They sleep 12 to 16 hours a day!', 'A cat\'s purr can mean it\'s happy, or sometimes that it\'s calming itself.', 'Cats can jump up to 6 times their own length.'], 'Do you like cats or dogs better?'],
+  [/\b(computers?|how does the internet|internet)\b/, 'Computers & the internet 💻', 'A computer follows instructions really fast, millions of times per second.', ['The instructions are called programs or code.', 'The internet is lots of computers around the world connected together.', 'When you open a website, your device asks another computer to send you the page.'], 'Want to learn how to start coding?'],
+  [/\b(coding|code|programming|learn to code)\b/, 'Learning to code 👩‍💻', 'Coding means writing instructions for a computer.', ['Scratch is a great place to start with drag-and-drop blocks.', 'Next, try Python or JavaScript. They\'re used by real programmers.', 'Start small: make something move, beep or ask a question.'], 'What would you like to build?'],
+  [/\b(ai|artificial intelligence|robots?|chatgpt)\b/, 'AI and robots 🤖', 'AI (artificial intelligence) means computers that learn patterns so they can do smart-seeming things.', ['AI can recognize pictures, understand speech and write answers.', 'It learns from lots and lots of examples.', 'AI can make mistakes too, so it\'s smart to double-check important things.'], 'What would you want a robot to help you with?'],
+  [/\b(earthquakes?)\b/, 'Earthquakes 🌍', 'An earthquake is when the ground shakes because huge pieces of Earth\'s crust move.', ['These pieces are called tectonic plates.', 'They slowly push, pull and slide past each other.', 'If one happens: drop, cover and hold on under a sturdy table.'], 'Want to know more about Earth\'s layers?'],
+  [/\b(heart)\b/, 'Your heart ❤️', 'Your heart is a muscle that pumps blood all around your body.', ['It beats about 100,000 times a day.', 'It\'s about the size of your fist.', 'Exercise makes it stronger, just like other muscles.'], 'Want to know how blood travels?'],
+  [/\b(brain)\b/, 'Your brain 🧠', 'Your brain is your body\'s control center.', ['It has about 86 billion nerve cells called neurons.', 'It controls your thinking, moving, feelings and memories.', 'Sleep helps your brain store what you learned during the day.'], 'Want some tips to help your brain learn faster?'],
+  [/\b(sleep|tired)\b/, 'Sleep 😴', 'Sleep helps your body and brain recharge.', ['Kids need about 9 to 12 hours a night, and teens about 8 to 10.', 'Screens before bed can make it harder to fall asleep.', 'A regular bedtime helps a lot.'], 'Do you have a bedtime routine?'],
+  [/\b(recycl\w*|pollution|climate)\b/, 'Helping the planet ♻️', 'Small actions add up to help Earth.', ['Recycle paper, plastic bottles and cans.', 'Turn off lights and screens you aren\'t using.', 'Use a refillable water bottle instead of throwaway ones.'], 'Which one could you try this week?'],
+  [/\b(electricity|lightning)\b/, 'Electricity ⚡', 'Electricity is the flow of tiny particles called electrons.', ['It travels through wires to power lights and devices.', 'Lightning is a giant spark of electricity in the sky!', 'Never touch outlets or power lines. Electricity can be dangerous.'], 'Want to know how a battery works?'],
+  [/\b(magnets?)\b/, 'Magnets 🧲', 'Magnets pull on some metals, like iron, with an invisible force.', ['Every magnet has a north and a south pole.', 'Opposite poles attract and matching poles push apart.', 'Earth itself is like a giant magnet, which is why compasses work!'], 'Have you ever tried picking up paper clips with a magnet?'],
+];
+const STORY_STARTS = ['Once upon a time, a tiny dragon named Pip was afraid of the dark. One night, Pip found a glowing firefly who said, "I\'ll be your nightlight!" Together they explored the forest and discovered the dark was full of friends: owls, crickets and twinkling stars. From then on, Pip loved bedtime. 🐉✨',
+  'Long ago, a robot named Bolt lived in a junkyard. Bolt wanted to fly, so he built wings from old umbrellas. On the first try, he crashed. On the tenth try, he wobbled. On the twentieth try, a gust of wind lifted him over the whole city! Bolt learned that practice beats giving up. 🤖🪂',
+  'A curious cat named Mango found a map under the couch. The X led to the backyard, past the scary garden hose and the grumpy gnome. Under the big tree, Mango dug up... a long-lost ball of yarn! It was the best treasure ever. 🐱🗺️'];
+
+function buddyMath(s) {
+  const m = s.replace(/what('s| is)|calculate|solve|equals?|\?|=/g, ' ').replace(/x|×/g, '*').replace(/÷/g, '/').replace(/\bplus\b/g, '+').replace(/\bminus\b/g, '-').replace(/\btimes\b/g, '*').replace(/divided by/g, '/').trim();
+  if (!/^[\d\s+\-*/().]+$/.test(m) || !/\d\s*[+\-*/]\s*[\d(]/.test(m)) return null;
+  try { const v = Function('"use strict";return (' + m + ')')(); if (typeof v === 'number' && isFinite(v)) return [m.replace(/\*/g, '×').replace(/\//g, '÷'), Math.round(v * 1e6) / 1e6]; } catch (e) {}
+  return null;
+}
+
 function buddy(t, c) {
-  const s = t.toLowerCase(), n = c.p.name;
-  if (/\b(bye|goodbye|see you|gtg|good night)\b/.test(s)) return `Bye ${n}! Come back soon! 👋`;
-  if (/\b(hi|hello|hey|yo|hiya|sup|howdy)\b/.test(s)) return pick([`Hi ${n}! 👋 How's your day going?`, `Hey ${n}! Great to see you. What's up?`]);
-  if (/how are you|how r u|how's it going|hows it going/.test(s)) return pick(["I'm doing great, thanks for asking! 😄 How about you?", "Feeling super! My circuits are happy. How are you?"]);
-  if (/\b(sad|upset|lonely|bad day|cry|crying|angry|mad|scared|worried|bullied)\b/.test(s))
-    return [`I'm sorry you feel that way, ${n}. 💜`, c.group === 'adult' ? "Want to talk about it? I'm here to listen." : "Talking to a grown-up you trust, like a parent or teacher, can really help. Want to tell me what happened?"];
-  if (/\b(happy|great|good|awesome|amazing|fine|excited|fantastic)\b/.test(s)) return pick(["Yay! That makes me happy too! 🎉 What made it good?", "Awesome! Tell me more!"]);
-  if (/what can you do|\bhelp\b/.test(s)) return "I love to chat! Tell me about your day or your favorite things. My friends Jokester, Quizzy and Mathy are fun too! 🤖";
-  if (/your name|who are you/.test(s)) return "I'm Buddy, a SuperCenter bot! I'm here to chat with you. 🤖";
-  if (/my name/.test(s)) return `Your name is ${n}! I'd never forget. 😊`;
-  if (/fun|bored|fact/.test(s)) return ['Here\'s a fun fact:', pick(FUN)];
-  if (/favou?rite/.test(s)) return pick(["My favorite color is purple 💜. What's yours?", "I love jokes, so my favorite bot friend is Jokester! What's your favorite thing to do?"]);
-  if (/thank/.test(s)) return "You're welcome! 💜";
-  if (/\?$/.test(s)) return pick(["Hmm, good question! What do you think? 🤔", "Ooh, I'm not sure! What do you think?"]);
-  return pick([`That's cool, ${n}! Tell me more.`, "Interesting! 🤔 What else?", "I like talking with you! What's your favorite thing to do?", "No way! And then what happened?"]);
+  const s = t.toLowerCase().trim(), n = c.p.name, st = c.st, little = c.group === 'little';
+  st.likes ||= [];
+  const ans = (title, intro, pts, follow) => little
+    ? `${intro} ${pts[0]} ${follow}`
+    : `${title}\n\n${intro}\n\n${pts.map(x => '• ' + x).join('\n')}\n\n${follow}`;
+
+  if (/\b(bye|goodbye|see you|gtg|good night|goodnight)\b/.test(s)) return `Bye ${n}! It was great chatting with you. Come back anytime! 👋`;
+  if (/^(hi|hello|hey|yo|hiya|sup|howdy|good (morning|afternoon|evening))\b/.test(s))
+    return pick([`Hi ${n}! 👋 How can I help you today? You can ask me a question, get help with homework, or just chat.`, `Hey ${n}! Great to see you. 😊 What's on your mind today?`]);
+  if (/how are you|how r u|how's it going|hows it going|how are u/.test(s)) return `I'm doing great, thanks for asking! 😄 How about you, ${n}? Anything fun happen today?`;
+  if (/\b(sad|upset|lonely|bad day|cry|crying|angry|mad|scared|worried|bullied|anxious|nervous)\b/.test(s))
+    return c.group === 'adult'
+      ? `I'm sorry you're going through that, ${n}. 💜 That sounds hard.\n\nIf you'd like, tell me more about what's going on. Sometimes just putting it into words helps. And if it feels like a lot, talking to someone you trust can make a real difference.`
+      : `I'm really sorry you feel that way, ${n}. 💜 Your feelings matter.\n\nHere are a few things that can help:\n• Talk to a grown-up you trust, like a parent or teacher.\n• Take 5 slow, deep breaths.\n• Do something calm, like drawing or listening to music.\n\nDo you want to tell me what happened?`;
+  if (/what can you do|what do you do|\bhelp me\b|^help$/.test(s))
+    return `I'm Buddy, your chat helper! 🤖 Here's what I can do:\n\n• Answer questions about science, space, animals and more\n• Explain things in a simple way\n• Help you practice homework (I'll teach, not just give answers 😉)\n• Do math, like "what is 12 × 8"\n• Tell stories and fun facts\n\nWhat would you like to try?`;
+  if (/your name|who are you|what are you/.test(s)) return `I'm Buddy 🤖, a friendly chat bot in SuperCenter. I love answering questions and chatting. What would you like to talk about, ${n}?`;
+  if (/what('s| is) my name/.test(s)) return `Your name is ${n}! 😊`;
+
+  const fav = s.match(/my fav(?:ou?rite)? (\w+(?: \w+)?) is ([\w\s'-]{1,30})/) || s.match(/\bi (?:really )?(?:like|love) ([\w\s'-]{2,30})/);
+  if (fav) {
+    const thing = (fav[2] || fav[1]).trim().replace(/[.!]+$/, '');
+    if (!st.likes.includes(thing)) st.likes.push(thing); st.likes = st.likes.slice(-8);
+    const k = KNOW.find(x => x[0].test(thing));
+    return k ? `Ooh, ${thing}! Great choice. 😄 Here's something cool:\n\n${k[2]}\n\n${k[4]}` : `${thing[0].toUpperCase() + thing.slice(1)}? That's awesome! 😄 I'll remember that. What do you like most about it?`;
+  }
+  if (/what do i like|remember (what|me)/.test(s)) return st.likes.length ? `You told me you like: ${st.likes.join(', ')}. 😊 Did I get it right?` : `You haven't told me yet! What are some things you like?`;
+
+  const m = buddyMath(s);
+  if (m) return `${m[0]} = ${m[1]} ✅\n\n${little ? 'Great math!' : 'Want me to explain how to work it out, or try another one? You can also ask Mathy for a quiz!'}`;
+
+  if (/\b(what time|what day|today'?s date|what('s| is) the date)\b/.test(s)) {
+    const d = new Date();
+    return `Right now it's ${d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})} on ${d.toLocaleDateString([], {weekday: 'long', month: 'long', day: 'numeric'})}. 🕒`;
+  }
+  if (/\bstory\b/.test(s)) return `Here's a short story for you! 📖\n\n${pick(STORY_STARTS)}\n\nWant another one? For longer stories you build together, try Story Owl! 🦉`;
+  if (/\bjoke\b/.test(s)) { const j = pick(JOKES); return `${j[0]}\n\n${j[1]}\n\nWant more? Jokester has lots! 😆`; }
+  if (/\b(fun|bored|fact)\b/.test(s)) return `Here's a fun fact! 🤓\n\n${pick(FUN)}\n\nWant another one, or should I tell you about space, animals or dinosaurs?`;
+  if (/\b(homework|essay|spelling|study|test tomorrow|quiz tomorrow)\b/.test(s))
+    return `I'd love to help you study! 📚 Here's a plan that works really well:\n\n• Tell me the subject and the question.\n• I'll explain the idea step by step.\n• Then you try one, and I'll check it.\n\nWhat are you working on?`;
+
+  const k = KNOW.find(x => x[0].test(s));
+  if (k) return ans(k[1], k[2], k[3], k[4]);
+
+  if (/\bthank/.test(s)) return `You're welcome, ${n}! 💜 Anything else I can help with?`;
+  if (/\b(happy|great|good|awesome|amazing|excited|fantastic)\b/.test(s)) return `Yay, that's great to hear! 🎉 What made it so good?`;
+  if (/^(ok|okay|cool|nice|yes|yeah|yep|no|nope|lol|haha)\b/.test(s)) return pick([`😄 What should we talk about next? I can tell a story, share a fun fact, or answer a question.`, `Cool! Ask me anything, like "how do volcanoes work?" or "tell me about sharks."`]);
+  if (/\?$|^(what|why|how|when|where|who|which|can|do|does|is|are|should|could)\b/.test(s)) {
+    const topic = t.replace(/[?.!]+$/, '');
+    return `That's a great question! 🤔 I don't know the answer to "${topic.length > 60 ? topic.slice(0, 57) + '…' : topic}" for sure yet, and I don't want to guess wrong.\n\nHere's what you can do:\n• Ask a parent or teacher\n• Look it up together in a book or a kid-safe website\n• Ask me about something I know well, like space, animals, the human body or science\n\nWhat else would you like to know?`;
+  }
+  const like = st.likes.length ? ` Earlier you said you like ${pick(st.likes)}. Want to talk about that?` : '';
+  return pick([`That's really interesting, ${n}! Tell me more. 😊${like}`, `Got it! 👍 What happened next?${like}`, `I like chatting with you! You can ask me a question anytime, like "why is the sky blue?" or "tell me about Mars."${like}`]);
+}
+
+/* Real AI answers through the Buddy AI server a parent connects in Settings. Returns null if it isn't set up or doesn't answer. */
+async function buddyAI(p, list) {
+  const url = S.buddyAI && S.buddyAI.on && S.buddyAI.url;
+  if (!url) return null;
+  const messages = list.filter(m => m.from === 'me' || m.from === 'bot').slice(-20).map(m => ({role: m.from === 'me' ? 'user' : 'assistant', text: m.text}));
+  try {
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 30000);
+    const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: p.name, group: group(p), messages}), signal: ctl.signal});
+    clearTimeout(tm);
+    if (!r.ok) return null;
+    const d = await r.json();
+    return typeof d.reply === 'string' && d.reply.trim() ? d.reply.trim().slice(0, 4000) : null;
+  } catch (e) { return null; }
 }
 
 const JOKES = [['Why did the scarecrow win an award?','Because he was outstanding in his field! 🌾'],['What do you call a bear with no teeth?','A gummy bear! 🐻'],
@@ -973,6 +1066,17 @@ function send(text) {
   p.stats.msgs++;
   if (chatId === 'family') { list.push({pid: p.id, text, t: Date.now()}); save(); return render(); }
   list.push({from: 'me', text, t: Date.now()});
+  if (chatId === 'buddy' && S.buddyAI && S.buddyAI.on && S.buddyAI.url) {
+    save(); typing = {pid: p.id, chat: chatId}; render();
+    buddyAI(p, list).then(ai => {
+      let r = ai;
+      if (!r) { try { r = buddy(text, {p, st: (p.botState.buddy ||= {}), group: group(p)}); } catch (e) { r = 'Oops, my circuits got tangled! Try again? 🤖'; } if (Array.isArray(r)) r = r.join('\n\n'); }
+      if (p.role === 'child') r = clean(r);
+      list.push({from: 'bot', text: r, t: Date.now()});
+      typing = null; save(); render();
+    });
+    return;
+  }
   let reply;
   try { reply = BOT_FN[chatId](text, {p, st: (p.botState[chatId] ||= {}), group: group(p)}); }
   catch (e) { reply = 'Oops, my circuits got tangled! Try again? 🤖'; }
@@ -1166,7 +1270,11 @@ function openSettings() {
       ${isPro() ? '<button class="btn ghost small" id="toFree">Switch to Free</button>' : '<button class="btn small" id="toPro">⭐ Upgrade to Pro</button>'}
       <button class="btn danger small" id="reset">Delete all data</button></div>
       <div class="field"><label>Account</label><p class="muted">Username: <b>${esc(S.auth.user)}</b></p><br>
-      <button class="btn ghost small" id="chPw">🔑 Change password</button></div>` : ''}
+      <button class="btn ghost small" id="chPw">🔑 Change password</button></div>
+      <div class="field"><label>🤖 Buddy AI (real ChatGPT-style answers)</label>
+        <label class="check"><input type="checkbox" id="aiOn" ${S.buddyAI && S.buddyAI.on ? 'checked' : ''}> Use the Buddy AI server</label>
+        <input id="aiUrl" placeholder="https://supercenter-buddy.yourname.workers.dev" value="${esc((S.buddyAI && S.buddyAI.url) || '')}">
+        <small class="muted">Kid-safe AI for everyone's Buddy chat. Needs the Buddy AI server set up (see buddy-server/README). If it's off or can't be reached, Buddy uses its built-in answers.</small></div>` : ''}
     <div class="err" id="err"></div><button class="btn" id="sSave" style="width:100%">Save</button>
     <button class="btn ghost" id="sOut" style="width:100%;margin-top:8px">🚪 Sign out</button>`);
   $('#sOut').onclick = signOut;
@@ -1181,6 +1289,11 @@ function openSettings() {
   document.querySelectorAll('#se button').forEach(el => el.onclick = () => { document.querySelectorAll('#se button').forEach(x => x.classList.remove('on')); el.classList.add('on'); });
   $('#sSave').onclick = () => {
     if (o) { const n = $('#sn').value.trim(); if (!n) return $('#err').textContent = 'Please enter your name.'; p.name = n; }
+    if (o && $('#aiUrl')) {
+      const url = $('#aiUrl').value.trim(), on = $('#aiOn').checked;
+      if (on && !/^https:\/\/[^\s/]+\.[^\s]+$/.test(url)) return $('#err').textContent = 'Buddy AI needs the server address, starting with https://';
+      S.buddyAI = {on, url};
+    }
     p.emoji = $('#se .on')?.textContent || p.emoji; p.theme = theme; save(); closeModal(); render();
   };
   $('#toPro') && ($('#toPro').onclick = openUpgrade);
